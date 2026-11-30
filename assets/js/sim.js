@@ -278,6 +278,7 @@ var GameSim = (function () {
 
   function startRotate(p, dir) {
     p.rotActive = true; p.rotTime = 0; p.rotStart = p.rot;
+    p.rotDuration = (p.isMini ? 1 / 3 : C.ROT_DUR) / (p.gravityScale > 0 ? p.gravityScale : 1);
     p.rotTotal = Math.PI * flipMod(p) * dir;
   }
 
@@ -677,8 +678,9 @@ var GameSim = (function () {
     if (p.mode === 'cube' || p.mode === 'spider') {
       if (p.rotActive) {
         p.rotTime += sub / 60;
-        if (p.rotTime >= C.ROT_DUR) { p.rotActive = false; p.rotTime = C.ROT_DUR; }
-        var u = Math.min(p.rotTime / C.ROT_DUR, 1);
+        var duration = p.rotDuration || C.ROT_DUR;
+        if (p.rotTime >= duration) { p.rotActive = false; p.rotTime = duration; }
+        var u = Math.min(p.rotTime / duration, 1);
         p.rot = p.rotStart + p.rotTotal * u;
       } else if (p.onGround) {
         var target = Math.round(p.rot / (Math.PI / 2)) * (Math.PI / 2);

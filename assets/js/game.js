@@ -1227,8 +1227,8 @@
   }
   // background and ground come from their own header channels (1000, 1001), never from object channels.
   // Unset channels use the reference ColorManager defaults: bg rgb(0,102,255), ground rgb(0,68,170)
-  function bgColor() { return MONO || !LEVEL.palette ? '#fff' : (LEVEL.palette[1000] || 'rgb(0,102,255)'); }
-  function groundColor() { return MONO || !LEVEL.palette ? '#000' : (LEVEL.palette[1001] || 'rgb(0,68,170)'); }
+  function bgColor() { return window.RR_TIER === 'none' || MONO || !LEVEL.palette ? '#fff' : (LEVEL.palette[1000] || 'rgb(0,102,255)'); }
+  function groundColor() { if (window.RR_TIER === 'none') return '#bbb'; return MONO || !LEVEL.palette ? '#000' : (LEVEL.palette[1001] || 'rgb(0,68,170)'); }
 
   // ---- background / ground textures (reference game-scene _bg tileSprite + _buildGround) ----
   // texture key kA6 -> file game_bg_<kA6 + 1>_001-hd.png ; kA7 -> groundSquare_0<kA7>_001.png
@@ -1686,7 +1686,7 @@
     // object scale (level keys sx / sy). drawWorld has already scaled the box about its centre, so the
     // centre is recovered from the scaled box and the sprite (and its children) take the scale.
     var osx = o.sx || 1, osy = o.sy || 1;
-    if (MONO) return false;
+    if (MONO || window.RR_TIER === 'none') return false;
     var kind = kindFast(o);
     var name = frameForObject(o);
     var kidList = typeof OBJ_CHILDREN !== 'undefined' ? OBJ_CHILDREN[o.id] : null;
@@ -1938,6 +1938,32 @@
     g.restore();
   }
 
+  function drawPlainObject(g, o, kind, a, b, rotationExtra) {
+    if (kind !== 'solid' && kind !== 'spike' && kind !== 'pad') return false;
+    var w = b.x - a.x, h = b.y - a.y;
+    g.save();
+    g.translate((a.x + b.x) / 2, (a.y + b.y) / 2);
+    g.rotate((o.rot || 0) * Math.PI / 180 + (rotationExtra || 0));
+    g.scale(o.flipX ? -1 : 1, o.flipY ? -1 : 1);
+    g.fillStyle = '#111'; g.strokeStyle = '#fff'; g.lineWidth = 2;
+    if (kind === 'solid') {
+      g.fillRect(-w / 2, -h / 2, w, h);
+      g.strokeRect(-w / 2 + 1, -h / 2 + 1, w - 2, h - 2);
+    } else if (kind === 'spike') {
+      g.beginPath(); g.moveTo(-w / 2, h / 2); g.lineTo(0, -h / 2); g.lineTo(w / 2, h / 2);
+      g.closePath(); g.fill(); g.stroke();
+    } else {
+      var padHeight = Math.max(6, h * 0.25);
+      g.fillRect(-w / 2, -padHeight / 2, w, padHeight);
+      g.strokeRect(-w / 2, -padHeight / 2, w, padHeight);
+      g.fillStyle = '#fff'; g.font = 'bold 12px Arial, sans-serif';
+      g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(PAD_LABEL[o.id] || '', 0, 0);
+    }
+    g.restore();
+    return true;
+  }
+
   var PLAY_HIDDEN = { 1755: true };
   function drawWorld(g, toS, s, live) {
     var gz = toS(0, 0);
@@ -1950,6 +1976,7 @@
       if (o.broken) continue;
       var kind = kindFast(o);
       if (kind === 'trigger' || kind === 'fx' || kind === 'forceBlock') continue;
+      if (window.RR_TIER === 'none' && (kind === 'decor' || kind === 'deco')) continue;
       if (live && o.hidden) continue;          // reference key 135: the sprite is hidden during play
       if (live && PLAY_HIDDEN[o.id]) continue;      // reference: editor-only dblock sprites are hidden during play
       var inf = live ? (o.groups ? groupInfo(o.groups) : DEFAULT_INF) : null;
@@ -1987,6 +2014,7 @@
       var a = toS(x0, y1), b = toS(x1, y0);
       if (b.x < -60 || a.x > CW + 60 || b.y < -60 || a.y > CH + 60) continue;
       var w = b.x - a.x, h = b.y - a.y;
+      if (window.RR_TIER === 'none' && drawPlainObject(g, o, kind, a, b, rotationExtra)) continue;
       if (BEAST_KEYS[o.id]) { drawBeast(g, toS, o, x0, y1); g.globalAlpha = 1; continue; }
       if (kind === 'text') { drawTextObj(g, toS, o, rotationExtra, pulseTint); g.globalAlpha = 1; continue; }
       if (kind === 'decor') {
@@ -2123,6 +2151,10 @@
     }
     if (live && !MONO) {
       drawFloorLine(groundTopY);
+      if (window.RR_TIER === 'none' && ceilBotY !== null) {
+        g.fillStyle = groundColor(); g.fillRect(0, 0, CW, Math.max(0, ceilBotY));
+        drawFloorLine(ceilBotY);
+      }
       // the ceiling band hangs flipped from the top, its bottom edge animated down to
       // 20 + inset (reference updateGroundTiles rightTileIndex); needs the ground texture
       // loaded: the demo enters ship mode before the first texture arrives
