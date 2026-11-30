@@ -1416,7 +1416,7 @@ var GameSim = (function () {
       collideHorizontal(p, lv, out);
     }
     // reference cap: the player dies above the level top (7560 in 2x units)
-    if (p.y > 3780 || p.y < -3780) { out.died = true; try { if (typeof window !== 'undefined') window.__killer = { k: 'site' + 10 }; } catch (e) { } }
+    if (!NOCLIP && (p.y > 3780 || p.y < -3780)) { out.died = true; try { if (typeof window !== 'undefined') window.__killer = { k: 'site' + 10 }; } catch (e) { } }
     collide(p, lv, out, stepInput);
     if (out.died) p.dead = true;
     if (!p.dead && !stepInput.platformer) p.x += sub * p.speed * C.D * (p.dirSign || 1);     // classic auto-run

@@ -1031,7 +1031,7 @@ var LevelModel = (function () {
           }
           rec.p = { channel: chn,
             r: parseInt(d.k7 || '255', 10), g: parseInt(d.k8 || '255', 10), b: parseInt(d.k9 || '255', 10),
-            dur: parseFloat(d.k10 || '0') || 0, touch: d.k11 === '1',
+            dur: parseFloat(d.k10 || '0') || 0, touch: d.k11 === '1', spawn: d.k62 === '1', multiTrigger: d.k87 === '1',
             op: d.k35 === undefined ? 1 : parseFloat(d.k35),
             copy: parseInt(d.k50 || '0', 10) || 0, hsv: hsvParts, blending: d.k17 === '1' };
         }

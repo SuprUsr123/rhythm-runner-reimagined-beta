@@ -277,7 +277,7 @@
       while (target > 180) target -= 360;
       while (target < -180) target += 360;
     }
-    camTweens.push({ key: 'angle', from: camAngle, to: target, n: camFrames(tp.dur), t: 0, easingType: tp.easingType || 0, easingRate: tp.easingRate === undefined ? 2 : tp.easingRate });
+    queueCameraTween({ key: 'angle', from: camAngle, to: target, n: camFrames(tp.dur), t: 0, easingType: tp.easingType || 0, easingRate: tp.easingRate === undefined ? 2 : tp.easingRate });
   }
   function applyGameplayRotate(tp, pl) {
     if (!pl) return;
@@ -293,11 +293,15 @@
     if (pl === p && oldDir !== pl.dirSign) emitGameplayEvent(75, 1);
   }
   function camFrames(sec) { return Math.max(0, Math.round((sec || 0) * 60)); }
-  function startCamZoom(params) { camTweens.push({ key: 'zoom', from: camZoom, to: params.zoom, n: camFrames(params.dur), t: 0, easingType: params.easingType || 0, easingRate: params.easingRate === undefined ? 2 : params.easingRate }); }
+  function queueCameraTween(tween) {
+    camTweens = camTweens.filter(function (existing) { return existing.key !== tween.key; });
+    camTweens.push(tween);
+  }
+  function startCamZoom(params) { queueCameraTween({ key: 'zoom', from: camZoom, to: params.zoom, n: camFrames(params.dur), t: 0, easingType: params.easingType || 0, easingRate: params.easingRate === undefined ? 2 : params.easingRate }); }
   function startCamOffset(params) {
     var n = camFrames(params.dur);
-    if (params.axis !== 2) camTweens.push({ key: 'offX', from: camOffX, to: params.dx || 0, n: n, t: 0, easingType: params.easingType || 0, easingRate: params.easingRate === undefined ? 2 : params.easingRate });
-    if (params.axis !== 1) camTweens.push({ key: 'offY', from: camOffY, to: params.dy || 0, n: n, t: 0, easingType: params.easingType || 0, easingRate: params.easingRate === undefined ? 2 : params.easingRate });
+    if (params.axis !== 2) queueCameraTween({ key: 'offX', from: camOffX, to: params.dx || 0, n: n, t: 0, easingType: params.easingType || 0, easingRate: params.easingRate === undefined ? 2 : params.easingRate });
+    if (params.axis !== 1) queueCameraTween({ key: 'offY', from: camOffY, to: params.dy || 0, n: n, t: 0, easingType: params.easingType || 0, easingRate: params.easingRate === undefined ? 2 : params.easingRate });
   }
   function startStaticCamera(params) {
     if (params.exit) {
@@ -813,10 +817,8 @@
       s.rotTweens.push({ totalRad: totalDeg * Math.PI / 180, dur: frames(p.dur), t: 0, prev: 0, easingType: p.easingType || 0, easingRate: p.easingRate === undefined ? 2 : p.easingRate });
     }
   }
-  // Reference rules: a non-touch trigger fires when the player passes it; a spawn trigger (touch or position)
-  // queues its target group after its delay; the group's triggers then fire. Triggers in a spawn-targeted
-  // group only fire through their group. Triggers never fire at level start by themselves.
-  var targetsCache = {};
+  // Positional triggers fire as the player passes them. Spawn triggers queue their target
+  // group, whose explicitly spawn-triggered members fire after the specified delay.
   function startTriggers() {
     groupState = {}; trigFired = {}; groupQueue = []; frameNo = 0; dynDirty = true; channelPulses = [];
     timeWarp = 1; lastTriggerX = null; triggerSweep = null; trigTouching = {};
@@ -828,29 +830,17 @@
     setupChannels();
     camWorldX = p ? p.x : 0; cameraStatic = null; cameraEdges = {}; freeCameraMode = false; freeCamEasing = 1; freeCamPadding = 0;
     rebuildGroupCenters();
-    targetsCache = spawnTargets();
     fireStartTriggers();
     startColourTriggers();
   }
-  // Reference: triggers at or left of the start (checkAlphaTriggers: trig.x <= playerX) and spawn-triggered
-  // triggers (key 62) apply when the level starts. A sweep that only fires on crossing skips them, so a group
-  // hidden by a trigger left of the start stayed visible.
+  // Apply positional triggers already passed at the start of a level.
   function fireStartTriggers() {
     var list = LEVEL.sim().triggers, i, t, sx = p ? p.x : 0;
     for (i = 0; i < list.length; i++) {
       t = list[i];
-      if (trigFired[i] || t.kind === 'event' || t.kind === 'spawn') continue;
-      if (t.p.touch && !t.p.spawn) continue;
-      if (t.p.spawn || t.x <= sx) fireTriggerAt(i);
+      if (trigFired[i] || t.kind === 'event' || t.p.spawn || t.p.touch || (chLists && t.p.channel)) continue;
+      if (t.x <= sx) fireTriggerAt(i);
     }
-  }
-  function spawnTargets() {
-    var set = {};
-    LEVEL.sim().triggers.forEach(function (t) { if (t.kind === 'spawn' && t.p.target) set[t.p.target] = true; });
-    return set;
-  }
-  function spawnOnly(t, targets) {
-    return t.groups.some(function (g) { return targets[g]; });
   }
   function fireTriggerAt(i) {
     var list = LEVEL.sim().triggers, t = list[i];
@@ -873,19 +863,19 @@
     var used = rots.some(function (t) { return t.p.changeChannel; }) || list.some(function (t) { return t.p.channel > 0 && !t.p.touch; });
     if (!used) return;
     // reference: rotate-gameplay triggers that are not real touches become positional when channels are used
-    rots.forEach(function (t) { t.p.touch = !!t.p.realTouch; });
+    rots.forEach(function (t) { if (!t.p.spawn) t.p.touch = !!t.p.realTouch; });
     // Web Dashers sorts channel triggers on the gameplay travel axis.
     var dirOf = {};
     rots.slice().sort(function (x, y) { return x.left - y.left; }).forEach(function (t) {
-      if (!(t.p.targetChannel in dirOf)) dirOf[t.p.targetChannel] = t.p.move || 4;
+      if (t.p.changeChannel && !(t.p.targetChannel in dirOf)) dirOf[t.p.targetChannel] = t.p.move || 4;
     });
     chLists = new Map();
     for (b = 0; b < list.length; b++) {
       var tb = list[b];
-      if (!(tb.p.channel > 0) || tb.p.touch) continue;
+      if (tb.p.touch || tb.p.spawn || tb.kind === 'event') continue;
       var moveDir = dirOf[tb.p.channel] || 4, axisY = moveDir === 1 || moveDir === 2;
       if (!chLists.has(tb.p.channel)) chLists.set(tb.p.channel, []);
-      chLists.get(tb.p.channel).push({ i: b, ord: tb.p.ord || 0, x: tb.left, y: tb.y, axisY: axisY });
+      chLists.get(tb.p.channel).push({ i: b, ord: tb.p.ord || 0, x: tb.x, y: tb.y, axisY: axisY });
     }
     chLists.forEach(function (entries, ch) {
       var moveDir = dirOf[ch] || 4, rev = moveDir === 2 || moveDir === 3, axisY = moveDir === 1 || moveDir === 2;
@@ -903,10 +893,11 @@
       var idx = chIdx[chActive] || 0;
       if (idx >= entries.length) return;
       var e = entries[idx], et = list[e.i];
+      if (trigFired[e.i]) { chIdx[chActive] = idx + 1; continue; }
       var rev = !!chRev[chActive], sideways = !!p.sideways;
       // Channel cursor is world-X normally and world-Y in sideways gameplay,
       // matching Web Dashers' playerWorldX/playerY and trigger x/y coordinates.
-      var pos = sideways ? p.y : p.x, threshold = sideways ? et.y : et.left;
+      var pos = sideways ? p.y : p.x, threshold = sideways ? et.y : et.x;
       if (rev ? threshold < pos : pos < threshold) return;
       chIdx[chActive] = idx + 1;
       fireTriggerAt(e.i);
@@ -920,21 +911,28 @@
       if (frameNo < item.at) continue;
       groupQueue.splice(k, 1);
       for (i = 0; i < list.length; i++) {
-        if (!trigFired[i] && list[i].kind !== 'event' && !list[i].p.touch && list[i].groups.indexOf(item.group) >= 0) fireTriggerAt(i);
+        if ((!trigFired[i] || list[i].p.multiTrigger) && list[i].kind !== 'event' && list[i].p.spawn && list[i].groups.indexOf(item.group) >= 0) fireTriggerAt(i);
+      }
+      var colours = LEVEL.sim().colourTriggers || [];
+      for (i = 0; i < colours.length; i++) {
+        if ((!colTrigFired[i] || colours[i].p.multiTrigger) && colours[i].p.spawn && colours[i].groups.indexOf(item.group) >= 0) {
+          colTrigFired[i] = true;
+          applyColourNow(colours[i]);
+        }
       }
     }
     if (!p) return;
-    var targets = targetsCache;
     var sweep = triggerSweep || { from: p.x, to: p.x, y: p.y, dir: p.dirSign || 1 };
     for (i = 0; i < list.length; i++) {
       t = list[i];
       if (trigFired[i] || t.kind === 'event') continue;
+      if (t.p.spawn) continue;
       if (t.p.touch) {
         var inside = sweep.to >= t.x0 - C.HALF && sweep.to <= t.x1 + C.HALF && sweep.y >= t.y0 - C.HALF && sweep.y <= t.y1 + C.HALF;
         var wasInside = trigTouching[i] === true;
         trigTouching[i] = inside;
         if (inside && !wasInside) fireTriggerAt(i);
-      } else if (!spawnOnly(t, targets) && !(chLists && t.p.channel > 0)) {
+      } else if (!chLists) {
         // A reverse sweep only fires triggers actually crossed since the previous frame.
         // Merely being to the right of the player after reversing must not fire every trigger.
         var crossed = sweep.dir < 0
@@ -1006,12 +1004,11 @@
   }
   function processColourTriggers() {
     var list = LEVEL.sim().colourTriggers || [];
-    var targets = targetsCache;
     for (var i = 0; i < list.length; i++) {
       var t = list[i];
       if (colTrigFired[i]) continue;
-      // grouped colour triggers only fire through their spawn group, like the other triggers
-      if (t.groups && t.groups.length && t.groups.some(function (g) { return targets[g]; })) continue;
+      // Spawn-triggered colours fire through their group rather than by position.
+      if (t.p.spawn) continue;
       var sweep = triggerSweep || { from: p.x, to: p.x, y: p.y, dir: p.dirSign || 1 };
       if (t.p.touch) {
         if (sweep.to >= t.x0 - C.HALF && sweep.to <= t.x1 + C.HALF && sweep.y >= t.y0 - C.HALF && sweep.y <= t.y1 + C.HALF) {
