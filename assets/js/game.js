@@ -152,6 +152,8 @@
 
   function selectLevel(i) {
     if (i < 0 || i >= LEVELS.length) return false;
+    // Invalidate any earlier pending request, including when switching to a cached level.
+    levelFetchToken++;
     if (loadLevel(i)) {
       setTab('play');
       return true;
@@ -2226,7 +2228,7 @@
       }
       // the ceiling band hangs flipped from the top, its bottom edge animated down to
       // 20 + inset (reference updateGroundTiles rightTileIndex); needs the ground texture
-      // loaded: the demo enters ship mode before the first texture arrives
+      // loaded: the level enters ship mode before the first texture arrives
       if (ceilBotY !== null && gimg && TEX_OK[groundFileOf(LEVEL)] && ceilBotY > -gimg.height && ceilBotY < CH) {
         var fimg = flippedCanvas(gimg) || gimg;
         var bandY = Math.max(0, ceilBotY - gimg.height), bandH = Math.min(ceilBotY, CH) - bandY;
