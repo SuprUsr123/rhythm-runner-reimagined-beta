@@ -1636,7 +1636,9 @@
       // reference v2.0 level.js: localDx/localDy are multiplied by the parent's scale BEFORE
       // the rotation transform, i.e. child offsets scale WITH the object. The canvas transform
       // here already carries the parent scale, so translate in unscaled local units.
-      g.translate(k[1] * kx, k[2] * ky);
+      var perspOffsets = typeof PERSP_CHILD_OFFSETS !== 'undefined' ? PERSP_CHILD_OFFSETS[o.id] : null;
+      var childX = perspOffsets && perspOffsets[i] !== null && perspOffsets[i] !== undefined ? perspOffsets[i] : k[1];
+      g.translate(childX * kx, k[2] * ky);
       if (k[4]) g.globalCompositeOperation = 'lighter';
       if (k[8]) { g.globalAlpha *= 0.9; g.scale(0.1 / objectScale, 0.1 / objectScale); }
       // reference Phaser Image: the trimmed-frame offset lives in the sprite's LOCAL space,
