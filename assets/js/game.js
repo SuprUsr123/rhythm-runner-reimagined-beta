@@ -206,7 +206,7 @@
     demoActive = false;
     if (status === 'ready') { resetRun(); status = 'play'; dirty = true; return; }
     if (status === 'dead' || status === 'won') { attempts++; resetRun(); status = 'play'; dirty = true; return; }
-    if (!holding) pressQueued = true;
+    if (!holding) pressQueued = (pressQueued || 0) + 1;
     holding = true;
     dirty = true;
   }
@@ -1061,7 +1061,7 @@
       if (demoIdx >= demoHolds.length) demoActive = false;
       else {
         var dh = demoHolds[demoIdx++];
-        if (dh && !prevDemoHold) pressQueued = true;
+        if (dh && !prevDemoHold) pressQueued = (pressQueued || 0) + 1;
         holding = !!dh;
         prevDemoHold = dh;
       }
@@ -1075,7 +1075,7 @@
     var subSize = timeWarp / substeps;
     for (var i = 0; i < substeps; i++) {
       var pressed = pressQueued && i === 0;
-      var hold = holding;
+      var hold = holding || pressed;
       var r1 = stepOne(p, subSize, lv, hold, pressed, end);
       var r2 = p2 ? stepOne(p2, subSize, lv, hold, pressed, end) : null;
       if (p.dead || (p2 && p2.dead)) {
@@ -1086,7 +1086,7 @@
     }
     p.frameDeltaY = p.y - p.frameStartY;
     if (p2) p2.frameDeltaY = p2.y - p2.frameStartY;
-    pressQueued = false;
+    if (pressQueued) pressQueued--;
     if (LEVEL.platformer && p && !p.dead) {
       var gravityVelocity = p.vy * (p.flip ? -1 : 1);
       var lowFall = gravityVelocity < 0 && Math.abs(gravityVelocity) <= 2;
