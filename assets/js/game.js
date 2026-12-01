@@ -1970,7 +1970,7 @@
     // reference updateGroundTiles: the ground pattern is world-locked and only SHIFTED by
     // 2*mirrorP*cameraDelta during a mirror flip — it is not reflected with the level containers
     var groundX = live ? (CENTER_X - 2 * p.x + groundShiftPx) : toS(0, 0).x;
-    var objs = live ? visibleObjs(p.x) : allRenderOrder();
+    var objs = live ? visibleObjs(camWorldX + camOffX) : allRenderOrder();
     for (var oi = 0; oi < objs.length; oi++) {
       var o = objs[oi];
       if (o.broken) continue;
@@ -2250,12 +2250,12 @@
     // Canvas scale is 2x world units, so the visible half-width is CW/4.
     // Keep a 180-unit static overscan for large sprites/footprints. Grouped
     // objects use the historical 1200-unit window to preserve trigger behavior.
-    var staticHalf = CW / 4 + STATIC_VIS_MARGIN;
+    var staticHalf = Math.sqrt(CW * CW + CH * CH) / (4 * Math.max(0.1, camZoom)) + STATIC_VIS_MARGIN;
     var staticLo = (playerX - staticHalf) / CELL;
     var staticHi = (playerX + staticHalf) / CELL;
     appendGXRange(OBJ_STATIC_X, staticLo, staticHi, VISIBLE_BUFFER);
-    var groupLo = playerX / CELL - GROUP_VIS_MARGIN / CELL;
-    var groupHi = playerX / CELL + (CW / 2 + GROUP_VIS_MARGIN) / CELL;
+    var groupLo = (playerX - staticHalf - GROUP_VIS_MARGIN) / CELL;
+    var groupHi = (playerX + staticHalf + GROUP_VIS_MARGIN) / CELL;
     appendGXRange(OBJ_GROUPED_X, groupLo, groupHi, VISIBLE_BUFFER);
     // Stable tie-break preserves source order for objects with identical depth.
     // Reusing this array avoids a fresh slice/allocation on every animation frame.
@@ -3744,7 +3744,7 @@
       startPlay: function () { resetRun(); status = 'ready'; }, pressJump: pressJump, releaseJump: releaseJump,
       getStatus: function () { return status; }, getPlayer: function () { return p; }, getPlayer2: function () { return p2; },
       groupInfo: function (g) { return groupInfo([g]); }, getGroupState: function () { return groupState; },
-      getVisibleCount: function () { return visibleObjs(p ? p.x : 0).length; },
+      getVisibleCount: function () { return visibleObjs(p ? camWorldX + camOffX : 0).length; },
       camState: function () { return { zoom: camZoom, offX: camOffX, offY: camOffY, locked: camLocked, camX: camWorldX, camY: playCamY, angle: camAngle, edge: Object.assign({}, cameraEdges), freeMode: freeCameraMode, dirSign: playerNow() ? playerNow().dirSign : 1 }; },
       fxState: function () { return Object.assign({}, fx, { tweens: fxTweens.length }); },
       emitGameplayEvent: emitGameplayEvent, getCheckpoint: function () { return checkpointState ? Object.assign({}, checkpointState) : null; },
