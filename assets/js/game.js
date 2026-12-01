@@ -1493,7 +1493,7 @@
   var ASSET_EPOCH = 0;
   function assetUrl(path) { return ASSET_EPOCH ? path + '?r=' + ASSET_EPOCH : path; }
   function sheetImage(si) {
-    if (window.RR_TIER === 'none') return null;          // no assets: callers use their shape fallback
+    if (window.RR_TIER === 'none' || !SPRITE_SHEETS[si]) return null; // no assets: callers use their shape fallback
     if (!SHEET_IMGS[si]) {
       var im = new Image();
       im.onload = function () { dirty = true; clearCanvasCache(); };  // drop tint canvases made before this atlas was ready
