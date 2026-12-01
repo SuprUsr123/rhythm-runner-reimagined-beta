@@ -1,109 +1,78 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, shrink-to-fit=no">
 <title>Rhythm Runner Reimagined</title>
-<link rel="stylesheet" href="assets/css/app.css?v=2">
+<link rel="stylesheet" href="assets/css/app.css">
 </head>
 <body>
 <div id="wrap">
-  <header class="title-bar">
-    <span class="title-text">Rhythm Runner Reimagined</span>
-    <span class="title-meta">BETA BUILD</span>
-  </header>
+  <div class="title-bar"><div class="title-stripes"></div><span class="title-text">Rhythm Runner Reimagined</span><span class="title-meta">LEVEL BUILDER</span></div>
+  <div class="window-content">
+  <div class="tabs">
+    <button id="tab-play" class="tab on" type="button">PLAY</button>
+    <button id="tab-levels" class="tab" type="button">LEVELS</button>
+    <button id="tab-edit" class="tab" type="button">EDITOR</button>
+  </div>
+  <div id="msg"></div>
 
-  <main class="window-content">
-    <nav class="tabs" role="tablist" aria-label="Main navigation">
-      <button id="tab-play" class="tab" type="button" role="tab" aria-controls="view-play" disabled>PLAY</button>
-      <button id="tab-levels" class="tab on" type="button" role="tab" aria-controls="view-levels" aria-selected="true">LEVELS</button>
-      <button id="tab-edit" class="tab" type="button" role="tab" aria-controls="view-edit">EDITOR</button>
-    </nav>
-    <div id="msg" role="status" aria-live="polite"></div>
+  <div id="view-play">
+    <canvas id="game" width="1138" height="640"></canvas>
+    <button id="hold" type="button">HOLD TO JUMP / FLY</button>
+    <div id="platformer-controls" class="row" style="display:none" aria-label="Platformer movement">
+      <button id="move-left" type="button">◀ LEFT</button>
+      <button id="move-right" type="button">RIGHT ▶</button>
+    </div>
+    <div class="row">
+      <button id="btn-play" type="button">RESTART</button>
+      <button id="btn-platformer" type="button" aria-pressed="false">PLATFORMER: OFF</button>
+      <button id="btn-demo" type="button">DEMO RUN</button>
+      <button id="btn-level" type="button">NEXT LEVEL</button>
+      <button id="btn-zoom-out" type="button">ZOOM -</button>
+      <button id="btn-zoom-in" type="button">ZOOM +</button>
+    </div>
+    <div id="settings" role="group" aria-label="Settings">
+      <button id="set-noclip" type="button" aria-pressed="false">NOCLIP: OFF</button>
+      <button id="set-hitboxes" type="button" aria-pressed="false">HITBOXES: OFF</button>
+      <button id="set-clear-assets" type="button">CLEAR ASSETS</button>
+      <button id="set-quality" type="button">GRAPHICS: LOW</button>
+      <button id="set-percent" type="button" aria-pressed="true">PERCENT: ON</button>
+    </div>
+    <p class="note">Desktop: Space jumps or flies. In Platformer Mode, use A/D or the arrow keys to move, and Space to jump. Touch users can use the on-screen direction buttons. Noclip ignores hazards and deadly sides. Hitboxes outline the player (thick box is the outer hitbox, small box is the inner one), solids (solid line) and hazards (dashed line).</p>
+  </div>
 
-    <section id="view-levels">
-      <div class="menu-hero">
-        <div class="menu-copy">
-          <p class="eyebrow">LEVEL SELECT</p>
-          <h1>Choose your next run</h1>
-          <p>Pick a level to load it. Nothing starts until you make a selection.</p>
-        </div>
-        <div id="level-count" class="level-count">22 OFFICIAL LEVELS</div>
-      </div>
-      <div class="level-toolbar">
-        <label class="search-label" for="level-search">FIND A LEVEL</label>
-        <input id="level-search" type="search" placeholder="Search by level, creator, or song…" autocomplete="off">
-      </div>
-      <div id="level-list" aria-label="Available levels"></div>
-      <p id="level-empty" class="empty-state" style="display:none">No matching levels. Try a different search.</p>
-      <p class="note">Official levels are downloaded only when selected, so opening the menu does not load gameplay data.</p>
-    </section>
-
-    <section id="view-play" style="display:none">
-      <div class="section-heading">
-        <div>
-          <p class="eyebrow">NOW PLAYING</p>
-          <h1 id="active-level-name">No level selected</h1>
-        </div>
-        <button id="btn-change-level" type="button">CHANGE LEVEL</button>
-      </div>
-      <canvas id="game" width="1138" height="640"></canvas>
-      <button id="hold" type="button">HOLD TO JUMP / FLY</button>
-      <div id="platformer-controls" class="row" style="display:none" aria-label="Platformer movement">
-        <button id="move-left" type="button">◀ LEFT</button>
-        <button id="move-right" type="button">RIGHT ▶</button>
-      </div>
-      <div class="row">
-        <button id="btn-play" type="button">RESTART</button>
-        <button id="btn-platformer" type="button" aria-pressed="false">PLATFORMER: OFF</button>
-        <button id="btn-level" type="button">NEXT LEVEL</button>
-        <button id="btn-reload-level" type="button">RELOAD LEVEL</button>
-        <button id="btn-zoom-out" type="button">ZOOM −</button>
-        <button id="btn-zoom-in" type="button">ZOOM +</button>
-      </div>
-      <div id="settings" role="group" aria-label="Settings">
-        <button id="set-noclip" type="button" aria-pressed="false">NOCLIP: OFF</button>
-        <button id="set-hitboxes" type="button" aria-pressed="false">HITBOXES: OFF</button>
-        <button id="set-clear-assets" type="button">CLEAR ASSETS</button>
-        <button id="set-quality" type="button">GRAPHICS: LOW</button>
-        <button id="set-percent" type="button" aria-pressed="true">PERCENT: ON</button>
-      </div>
-      <p class="note">Desktop: Space jumps or flies. In Platformer Mode, use A/D or the arrow keys to move, and Space to jump. Touch users can use the on-screen direction buttons. Noclip ignores hazards and deadly sides. Hitboxes outline the player (thick box is the outer hitbox, small box is the inner one), solids (solid line) and hazards (dashed line).</p>
-    </section>
-
-    <section id="view-edit" style="display:none">
-      <div class="section-heading">
-        <div>
-          <p class="eyebrow">CREATION WORKSPACE</p>
-          <h1>Level editor</h1>
-        </div>
-        <span class="section-tag">LOCAL EDITING</span>
-      </div>
-      <canvas id="editor" width="1138" height="640"></canvas>
-      <div class="row">
-        <button id="pan-left" type="button">LEFT</button>
-        <button id="pan-up" type="button">UP</button>
-        <button id="pan-down" type="button">DOWN</button>
-        <button id="pan-right" type="button">RIGHT</button>
-        <button id="btn-zoom-out-e" type="button" onclick="RRDebug.setTab('edit')" style="display:none"></button>
-        <button id="btn-test" type="button">TEST PLAY</button>
-      </div>
-      <div id="tools" class="row"></div>
-      <div class="row editor-actions">
-        <button id="btn-import" type="button">IMPORT</button>
-        <button id="btn-export-code" type="button">EXPORT CODE</button>
-        <button id="btn-export-z" type="button">EXPORT COMPRESSED</button>
-        <button id="btn-export-gmd" type="button">EXPORT .GMD</button>
-        <button id="btn-undo" type="button">UNDO</button>
-        <button id="btn-redo" type="button">REDO</button>
-        <button id="btn-clear" type="button">CLEAR</button>
-      </div>
-      <div class="row"><input id="gmd-file" type="file" accept=".gmd,.txt"></div>
-      <div class="row"><label class="note"><input id="deco-convert" type="checkbox"> Turn solid decorations into blocks on import</label></div>
-      <textarea id="io" placeholder="Paste a level string, a .gmd file's text, or level code here, then press IMPORT. Exports appear here too."></textarea>
-      <p class="note">Import accepts GD .gmd files, compressed level strings, and the level code shown by EXPORT CODE. Unsupported GD objects are skipped and listed.</p>
-    </section>
-  </main>
+  <div id="view-levels" style="display:none">
+    <div id="level-list"></div>
+    <p class="note">Official levels are the 21 RobTop levels from the Lollipop mod. Each one is decoded when you pick it. Built-in levels come first.</p>
+  </div>
+  <div id="view-edit" style="display:none">
+    <canvas id="editor" width="1138" height="640"></canvas>
+    <div class="row">
+      <button id="pan-left" type="button">LEFT</button>
+      <button id="pan-up" type="button">UP</button>
+      <button id="pan-down" type="button">DOWN</button>
+      <button id="pan-right" type="button">RIGHT</button>
+      <button id="btn-zoom-out-e" type="button" onclick="RRDebug.setTab('edit')" style="display:none"></button>
+      <button id="btn-test" type="button">TEST PLAY</button>
+    </div>
+    <div id="tools" class="row"></div>
+    <div class="row">
+      <button id="btn-import" type="button">IMPORT</button>
+      <button id="btn-export-code" type="button">EXPORT CODE</button>
+      <button id="btn-export-z" type="button">EXPORT COMPRESSED</button>
+      <button id="btn-export-gmd" type="button">EXPORT .GMD</button>
+      <button id="btn-undo" type="button">UNDO</button>
+      <button id="btn-redo" type="button">REDO</button>
+      <button id="btn-clear" type="button">CLEAR</button>
+      <button id="btn-reset" type="button">RESTORE DEMO</button>
+    </div>
+    <div class="row"><input id="gmd-file" type="file" accept=".gmd,.txt"></div>
+    <div class="row"><label class="note"><input id="deco-convert" type="checkbox"> Turn solid decorations into blocks on import</label></div>
+    <textarea id="io" placeholder="Paste a level string, a .gmd file's text, or level code here, then press IMPORT. Exports appear here too."></textarea>
+    <p class="note">Import accepts GD .gmd files (open them in a text editor and paste, or choose the file above), compressed level strings, and the level code shown by EXPORT CODE. Unsupported GD objects are skipped and listed.</p>
+  </div>
+  </div>
 </div>
 <script src="assets/js/lib/fflate.js"></script>
 <script src="assets/js/data/objdefs.js?v=8"></script>
@@ -112,26 +81,28 @@
 <script src="assets/js/data/wd-colliders.js?v=2"></script>
 <script src="assets/js/data/sheets.js?v=6"></script>
 <script>
-  (function () {
-    var tier = 'sd';
-    try { tier = localStorage.getItem('rr_tier') || 'sd'; } catch (e) { tier = 'sd'; }
-    if (tier !== 'hd' && tier !== 'sd' && tier !== 'none') tier = 'sd';
-    window.RR_TIER = tier;
-    if (tier === 'none') {
-      window.FRAMES = {};
-      window.SPRITE_SHEETS = [];
-    } else {
-      document.write('<script src="assets/js/data/frames-' + tier + '.js?v=1"><\/script>');
-    }
-  })();
-</script>
+    // graphics tier: "sd" = Low (default, half-resolution atlases), "hd" = High. Read before the frame table loads.
+    (function () {
+      var t = 'sd';
+      try { t = localStorage.getItem('rr_tier') || 'sd'; } catch (e) { t = 'sd'; }
+      if (t !== 'hd' && t !== 'sd' && t !== 'none') t = 'sd';
+      window.RR_TIER = t;
+      if (t === 'none') {
+        // no assets at all: an empty frame table, so every object and player uses its shape fallback
+        window.FRAMES = {};
+        window.SPRITE_SHEETS = [];
+      } else {
+        document.write('<script src="assets/js/data/frames-' + t + '.js?v=1"><\/script>');
+      }
+    })();
+  </script>
 <script src="assets/js/data/glow.js?v=1"></script>
 <script src="assets/js/data/skeletons.js?v=1"></script>
 <script src="assets/js/data/zdefaults.js?v=1"></script>
 <script src="assets/js/sim.js?v=12"></script>
 <script src="assets/js/level-model.js?v=19"></script>
-<script src="assets/js/data/levels.js?v=5"></script>
+<script src="assets/js/data/levels.js?v=4"></script>
 <script src="assets/js/data/decor.js?v=3"></script>
-<script src="assets/js/game.js?v=58"></script>
+<script src="assets/js/game.js?v=57"></script>
 </body>
 </html>
