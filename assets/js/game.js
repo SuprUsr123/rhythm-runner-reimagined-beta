@@ -1747,6 +1747,9 @@
       if (fade < 1) alpha = (alpha || 1) * fade;
     }
     var place = framePlacement(f, kx, ky, u);
+    // Web Dashers cancels the trimmed atlas offset for gradient decorations before
+    // applying object rotation. Keep the visible gradient centered on its object.
+    if (name.indexOf('d_gradient_') === 0) { place.x = 0; place.y = 0; }
     var dw = place.w, dh = place.h;
     var col = pulseTint || chanColor(o);
     var kids = typeof blackChildren === 'function' ? blackChildren(o.id) : null;
@@ -1833,6 +1836,7 @@
       var gname = GLOW_OF[o.id], gf = FRAMES[gname];
       if (gf && gf[3] && gf[4] && !gf[9] && sheetImage(gf[0])) {
         var gp = framePlacement(gf, kx, ky, u);
+        if (name.indexOf('d_gradient_') === 0) { gp.x = 0; gp.y = 0; }
         var gdw = gp.w, gdh = gp.h;
         var gdx = gp.x - gdw / 2, gdy = gp.y - gdh / 2;
         var gsrc = tintCol ? frameTint(gname, gf, tintCol) : null;
