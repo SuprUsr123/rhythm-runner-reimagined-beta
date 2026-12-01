@@ -624,7 +624,7 @@
     frameScale = frameScale === undefined ? 1 : frameScale;
     Object.keys(groupState).forEach(function (g) {
       var s = groupState[g], j, tw, f;
-      if (s.tweens.length || s.atw || s.rotTweens.length) dynDirty = true;
+      if (s.tweens.length || s.rotTweens.length) dynDirty = true;
       for (j = s.tweens.length - 1; j >= 0; j--) {
         tw = s.tweens[j]; tw.t += frameScale;
         if (tw.t >= tw.dur) { s.bx += tw.dx; s.by += tw.dy; s.tweens.splice(j, 1); }
@@ -1048,7 +1048,12 @@
     tickTweens(timeWarp); tickCamera(timeWarp); stepShaders(timeWarp / 60);
     var lvNow = LEVEL.sim();
     if (dynDirty || lvNow !== lastDynLevel) {
-      GameSim.refreshDyn(lvNow, groupInfo);
+      var collisionGroupCache = Object.create(null);
+      GameSim.refreshDyn(lvNow, function (groups) {
+        var key = groups.join(',');
+        if (!collisionGroupCache[key]) collisionGroupCache[key] = groupInfo(groups);
+        return collisionGroupCache[key];
+      });
       lastDynLevel = lvNow;
       dynDirty = false;
     }
