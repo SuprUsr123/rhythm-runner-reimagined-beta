@@ -973,6 +973,13 @@ var LevelModel = (function () {
           rec.p.r = parseInt(d.k7 || '255', 10);
           rec.p.g = parseInt(d.k8 || '255', 10);
           rec.p.b = parseInt(d.k9 || '255', 10);
+          rec.p.hsv = null;
+          if (d.k48 === '1') {
+            var pulseHsv = String(d.k49 || '').split('a');
+            function hsvValue(index, fallback) { var value = parseFloat(pulseHsv[index]); return isFinite(value) ? value : fallback; }
+            rec.p.hsv = { h: hsvValue(0, 0), s: hsvValue(1, 1), v: hsvValue(2, 1), sAdd: pulseHsv[3] === '1', vAdd: pulseHsv[4] === '1' };
+          }
+          rec.p.copySource = parseInt(d.k50 || '0', 10) || 0;
           rec.p.fadeIn = parseFloat(d.k45 || '0') || 0;
           rec.p.hold = parseFloat(d.k46 || '0') || 0;
           rec.p.fadeOut = parseFloat(d.k47 || '0') || 0;

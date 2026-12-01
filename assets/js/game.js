@@ -544,7 +544,7 @@
         }
         lockRotation = !!s.lockRotation;
       }
-      if (s.pulses && s.pulses.length) pulseTint = s.pulses[s.pulses.length - 1].tint || pulseTint;
+      if (s.pulses && s.pulses.length) pulseTint = s.pulses[s.pulses.length - 1].intensity > 0.01 ? s.pulses[s.pulses.length - 1] : pulseTint;
       if (s.hidden) hidden = true;
       if (s.alpha < alpha) alpha = s.alpha;
     }
@@ -642,14 +642,16 @@
         var pulse = s.pulses[j]; pulse.t += frameScale;
         var sec = pulse.t / 60;
         var intensity = pulseIntensity(sec, pulse.fadeIn, pulse.hold, pulse.fadeOut);
-        pulse.tint = intensity > 0.01 ? rgbStr({ r: pulse.r * intensity, g: pulse.g * intensity, b: pulse.b * intensity }) : null;
+        pulse.intensity = intensity;
         if (sec >= pulse.total) s.pulses.splice(j, 1);
       }
     });
     for (var cp = channelPulses.length - 1; cp >= 0; cp--) {
       var chp = channelPulses[cp]; chp.t += frameScale;
       var cs = chp.t / 60, ci = pulseIntensity(cs, chp.fadeIn, chp.hold, chp.fadeOut);
-      if (ci > 0.01) LEVEL.palette[chp.channel] = rgbStr({ r: chp.base.r + (chp.r - chp.base.r) * ci, g: chp.base.g + (chp.g - chp.base.g) * ci, b: chp.base.b + (chp.b - chp.base.b) * ci });
+      var pulseSource = chp.copySource ? (rgbParts(channelColor(chp.copySource)) || chp.base) : chp.base;
+      var pulseTarget = chp.hsv ? applyChannelHsv(pulseSource, chp.hsv) : chp;
+      if (ci > 0.01) LEVEL.palette[chp.channel] = rgbStr({ r: chp.base.r + (pulseTarget.r - chp.base.r) * ci, g: chp.base.g + (pulseTarget.g - chp.base.g) * ci, b: chp.base.b + (pulseTarget.b - chp.base.b) * ci });
       else LEVEL.palette[chp.channel] = rgbStr(chp.base);
       if (cs >= chp.total) { LEVEL.palette[chp.channel] = rgbStr(chp.base); channelPulses.splice(cp, 1); }
     }
@@ -793,9 +795,9 @@
       var total = fadeIn + hold + fadeOut;
       if (p.targetType === 1 && p.targetGroup > 0) {
         var ps = gstate(p.targetGroup);
-        ps.pulses.push({ r: p.r, g: p.g, b: p.b, fadeIn: fadeIn, hold: hold, fadeOut: fadeOut, total: total > 0 ? total : 0.01, t: 0, tint: null });
+        ps.pulses.push({ r: p.r, g: p.g, b: p.b, fadeIn: fadeIn, hold: hold, fadeOut: fadeOut, total: total > 0 ? total : 0.01, t: 0, intensity: 0, hsv: p.hsv, copySource: p.copySource });
       } else if (p.targetType === 0 && p.targetChannel > 0) {
-        channelPulses.push({ channel: p.targetChannel, base: parseRGB(LEVEL.palette[p.targetChannel]), r: p.r, g: p.g, b: p.b, fadeIn: fadeIn, hold: hold, fadeOut: fadeOut, total: total > 0 ? total : 0.01, t: 0 });
+        channelPulses.push({ channel: p.targetChannel, base: rgbParts(LEVEL.palette[p.targetChannel] || channelColor(p.targetChannel)) || { r: 255, g: 255, b: 255 }, hsv: p.hsv, copySource: p.copySource, r: p.r, g: p.g, b: p.b, fadeIn: fadeIn, hold: hold, fadeOut: fadeOut, total: total > 0 ? total : 0.01, t: 0 });
       }
       return;
     }
@@ -1130,7 +1132,11 @@
   var CHANNEL_ALPHA = {};           // colour-trigger channel opacity (applied as sprite alpha)
   function rgbParts(str) {
     var m = /^rgb\((\d+),(\d+),(\d+)\)$/.exec(str || '');
-    return m ? { r: +m[1], g: +m[2], b: +m[3] } : null;
+    if (m) return { r: +m[1], g: +m[2], b: +m[3] };
+    m = /^#([0-9a-f]{6})$/i.exec(str || '');
+    if (!m) return null;
+    var hex = parseInt(m[1], 16);
+    return { r: (hex >> 16) & 255, g: (hex >> 8) & 255, b: hex & 255 };
   }
   function rgbToHsvPort(c) {
     var max = Math.max(c.r, c.g, c.b), min = Math.min(c.r, c.g, c.b), diff = max - min, h = 0;
@@ -2002,6 +2008,13 @@
         x0 += ncx - ocx; x1 += ncx - ocx; y0 += ncy - ocy; y1 += ncy - ocy;
       }
       var pulseTint = inf ? inf.pulseTint : null;
+      if (pulseTint) {
+        var basePulseColor = rgbParts(chanColor(o)) || { r: 255, g: 255, b: 255 };
+        var copyPulseColor = pulseTint.copySource ? (rgbParts(channelColor(pulseTint.copySource)) || basePulseColor) : basePulseColor;
+        var targetPulseColor = pulseTint.hsv ? applyChannelHsv(copyPulseColor, pulseTint.hsv) : pulseTint;
+        var pulseMix = pulseTint.intensity;
+        pulseTint = rgbStr({ r: basePulseColor.r + (targetPulseColor.r - basePulseColor.r) * pulseMix, g: basePulseColor.g + (targetPulseColor.g - basePulseColor.g) * pulseMix, b: basePulseColor.b + (targetPulseColor.b - basePulseColor.b) * pulseMix });
+      }
       // cheap horizontal cull before any allocation (the play view maps x as CENTER_X + 2*(x - p.x))
       if (live && !sidewaysNow()) {
         var cx0 = CENTER_X + 2 * camZoom * (x0 - camWorldX - camOffX), cx1 = CENTER_X + 2 * camZoom * (x1 - camWorldX - camOffX);
