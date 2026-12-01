@@ -503,7 +503,7 @@
 
   // ---- groups and triggers (legacy object triggers plus Canvas-compatible 2.2 gameplay triggers) ----
   var groupState = {}, trigFired = {}, groupQueue = [], frameNo = 0;
-  var groupCenterCache = {}, channelPulses = [];
+  var groupCenterCache = {}, groupCenterMembers = {}, channelPulses = [];
   var dynDirty = true, lastDynLevel = null;   // grouped objects are rebuilt only when the group state changes
   var currentGroup = 0, touchNext = false;
   function gstate(g) {
@@ -529,18 +529,23 @@
         if (groupCenterCache[s.centerGroup]) {
           // Resolve the live pivot once so rendering and physics use exactly the same
           // point while the centre group itself is being moved.
-          var basePivot = groupCenterCache[s.centerGroup];
-          var pivotX = basePivot.x, pivotY = basePivot.y;
-          var pivotState = groupState[s.centerGroup];
-          if (pivotState) {
-            pivotX += pivotState.bx; pivotY += pivotState.by;
-            for (var pj = 0; pj < pivotState.tweens.length; pj++) {
-              var pt = pivotState.tweens[pj];
-              var pfrac = easingSample(pt.easingType, pt.easingRate, Math.min(1, pt.t / pt.dur));
-              pivotX += pt.dx * pfrac; pivotY += pt.dy * pfrac;
+          var members = groupCenterMembers[s.centerGroup] || [];
+          var pivotX = 0, pivotY = 0;
+          for (var mi = 0; mi < members.length; mi++) {
+            var member = members[mi], memberX = member.x, memberY = member.y;
+            for (var mg = 0; mg < member.groups.length; mg++) {
+              var moving = groupState[member.groups[mg]];
+              if (!moving) continue;
+              memberX += moving.bx; memberY += moving.by;
+              for (var pj = 0; pj < moving.tweens.length; pj++) {
+                var pt = moving.tweens[pj];
+                var pfrac = easingSample(pt.easingType, pt.easingRate, Math.min(1, pt.t / pt.dur));
+                memberX += pt.dx * pfrac; memberY += pt.dy * pfrac;
+              }
             }
+            pivotX += memberX; pivotY += memberY;
           }
-          pivot = { x: pivotX, y: pivotY };
+          pivot = members.length ? { x: pivotX / members.length, y: pivotY / members.length } : groupCenterCache[s.centerGroup];
         }
         lockRotation = !!s.lockRotation;
       }
@@ -555,12 +560,14 @@
     if (GC_MEMO.objs === LEVEL.objs && GC_MEMO.rev === (LEVEL.revision || 0) && GC_MEMO.len === LEVEL.objs.length) return;
     GC_MEMO.objs = LEVEL.objs; GC_MEMO.rev = LEVEL.revision || 0; GC_MEMO.len = LEVEL.objs.length;
     var acc = {};
+    groupCenterMembers = {};
     if (!LEVEL || !LEVEL.objs) { groupCenterCache = {}; return; }
     LEVEL.objs.forEach(function (o) {
       if (!o.groups || !o.groups.length || kindFast(o) === 'trigger' || (kindFast(o) === 'fx' && o.id !== 2016)) return;
       var fp = footFast(o), cx = o.gx * CELL + fp.w * CELL / 2, cy = o.gy * CELL + fp.h * CELL / 2;
       o.groups.forEach(function (gid) {
-        if (!acc[gid]) acc[gid] = { x: 0, y: 0, n: 0 };
+        if (!acc[gid]) { acc[gid] = { x: 0, y: 0, n: 0 }; groupCenterMembers[gid] = []; }
+        groupCenterMembers[gid].push({ x: cx, y: cy, groups: o.groups });
         acc[gid].x += cx; acc[gid].y += cy; acc[gid].n++;
       });
     });
@@ -2030,6 +2037,21 @@
         }
         if (cx1 < -60 || cx0 > CW + 60) continue;
       }
+      // The exit is a separate visual and can be visible while the entrance is off-screen.
+      if (o.id === 747) {
+        var exitOffset = o.tele !== undefined ? o.tele : 90;
+        var exitCenterX = (x0 + x1) / 2, exitCenterY = (y0 + y1) / 2 + exitOffset;
+        var exitPortal = { id: 749, gx: (exitCenterX - 1.2833 * 15) / CELL, gy: (exitCenterY - 45) / CELL,
+          flipX: true, flipY: o.flipY, rot: o.rot || 0, col: o.col };
+        var exitFootprint = LevelModel.footprint(exitPortal);
+        var exitX = exitPortal.gx * CELL, exitY = exitPortal.gy * CELL;
+        if (!drawSpriteObj(g, toS, exitPortal, exitX, exitY + exitFootprint.h * CELL, 1, rotationExtra, pulseTint)) {
+          var exitTop = toS(exitX, exitY + exitFootprint.h * CELL);
+          var exitBottom = toS(exitX + exitFootprint.w * CELL, exitY);
+          g.strokeStyle = '#ff8800'; g.lineWidth = 3;
+          g.strokeRect(exitTop.x, exitTop.y, exitBottom.x - exitTop.x, exitBottom.y - exitTop.y);
+        }
+      }
       var a = toS(x0, y1), b = toS(x1, y0);
       if (b.x < -60 || a.x > CW + 60 || b.y < -60 || a.y > CH + 60) continue;
       var w = b.x - a.x, h = b.y - a.y;
@@ -2081,19 +2103,6 @@
         g.fillStyle = '#000'; g.font = 'bold ' + Math.round(16 * s / 2) + 'px Arial, sans-serif';
         g.textAlign = 'center'; g.textBaseline = 'middle';
         g.fillText(lbl, a.x + w / 2, a.y + h / 2);
-        // teleport entries draw their generated exit portal (reference _spawnTeleportExitPortalVisual:
-        // a portal_16 frame at the entry's target height, mirrored)
-        if (LevelModel.PORTAL[o.id] === 'teleport') {
-          var off = o.tele !== undefined ? o.tele : 90;
-          var ecx = o.gx * 30 + fp.w * 15, ecy = o.gy * 30 + fp.h * 15 + off;
-          var ex = { id: 749, gx: (ecx - 1.2833 * 15) / 30, gy: (ecy - 45) / 30, flipX: true, flipY: o.flipY, rot: o.rot || 0, col: o.col };
-          var efp = LevelModel.footprint(ex);
-          var ex0 = ex.gx * CELL, ey0 = ex.gy * CELL;
-          if (!drawSpriteObj(g, toS, ex, ex0, ey0 + efp.h * CELL, 1)) {
-            var ea = toS(ex0, ey0 + efp.h * CELL), eb = toS(ex0 + efp.w * CELL, ey0);
-            g.strokeStyle = '#fff'; g.lineWidth = 3; g.strokeRect(eb.x + 2, ea.y + 2, eb.x - ea.x - 4, eb.y - ea.y - 4);
-          }
-        }
       } else if (kind === 'pad') {
         // the atlas pad frame is anchored to the pad's object centre (matches the physics band)
         if (drawSpriteObj(g, toS, o, x0, y1, 1, rotationExtra, pulseTint)) continue;
@@ -2425,7 +2434,7 @@
       var kidTint;
       for (var ki = 0; ki < kids.length; ki++) if (kids[ki][0] === tex) { kidTint = kids[ki][3]; break; }
       var detail = detailTags.indexOf(sp[0]) >= 0;
-      var tint = (kidTint === 0 && !detail) ? '#000000' : (detail ? detailCol : mainCol);
+      var tint = (kidTint === 0 && !detail && !(o.col > 0)) ? '#000000' : (detail ? detailCol : mainCol);
       BEAST_LAYERS.push({ tex: tex, px: sp[2], py: -sp[3], sx: sp[4], sy: sp[5], rot: sp[6] * Math.PI / 180, fx: sp[7], fy: sp[8], z: sp[9], tint: tint, parent: tex });
     }
     BEAST_LAYERS.sort(function (a, b) { return a.z - b.z; });
