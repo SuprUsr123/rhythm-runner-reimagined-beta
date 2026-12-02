@@ -349,9 +349,7 @@
       }
     } else {
       camWorldX = p.x;
-      // A rotated gameplay frame maps world Y onto the screen's horizontal axis. Follow
-      // that coordinate with the camera's Y offset; otherwise the player walks off the
-      // left/right edge while the camera keeps following the now-vertical world-X axis.
+      // Sideways gameplay travels along world Y; keep that coordinate in view.
       if (p.sideways) {
         var sideTargetY = CH / 2 - GROUND_SY + 2 * camZoom * (p.y - camOffY);
         var sideEase = 1 - Math.pow(0.9, frameScale * (freeCameraMode ? freeCamEasing : 1));
@@ -2652,10 +2650,10 @@
     ctx.setLineDash([]); ctx.strokeStyle = '#000'; ctx.lineWidth = 1;
   }
 
-  // sideways view: the reference maps (gameY, C - frameX) on the screen, a reflection across the diagonal
+  // Sideways gameplay reflects the player sprite, not the level or camera.
   function sidewaysNow() { var q = playerNow(); return !!(q && q.sideways); }
   function reflectAbout(g, cx, cy) { g.translate(cx, cy); g.transform(0, -1, -1, 0, 0, 0); g.translate(-cx, -cy); }
-  // the cube is counter-reflected so it reads upright (its own rotation is applied inside)
+  // Apply the reference diagonal reflection around the player's centre.
   function drawPlayerView(g, toS, s, pl, invert) {
     if (!pl.sideways) { drawPlayer(g, toS, s, pl, invert); return; }
     var c = toS(pl.x, pl.y);
@@ -3151,7 +3149,6 @@
   }
   function renderPlay() {
     ctx.save();
-    if (sidewaysNow()) reflectAbout(ctx, CW / 2, CH / 2);
     if (camAngle) { ctx.translate(CW / 2, CH / 2); ctx.rotate(camAngle * Math.PI / 180); ctx.translate(-CW / 2, -CH / 2); }
     renderPlayInner();
   }
