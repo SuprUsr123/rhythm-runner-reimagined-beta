@@ -164,3 +164,18 @@ textarea {
 #platformer-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-top: 8px; }
 #platformer-controls button { min-height: 54px; width: 100%; border-width: 2px; touch-action: none; font-weight: bold; }
 #btn-platformer[aria-pressed="true"] { background: #000; color: #fff; }
+
+/* Compact navigation keeps the game and its main controls in view. */
+.window-content { padding: 8px; }
+#view-play, #view-levels, #view-edit { padding: 6px; }
+#view-play:before { display: none; }
+#view-play .row { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+#view-play .row button { margin: 0; }
+#hold { min-height: 48px; margin-top: 5px; }
+#settings-panel { margin-top: 7px; }
+#settings-panel summary { min-height: 48px; padding: 14px 10px; border: 2px solid #000; font: bold 13px "Courier New", monospace; cursor: pointer; }
+.level-pagination { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; }
+.level-pagination button { margin: 0; }
+.level-pagination span { font: bold 13px "Courier New", monospace; }
+button:disabled { color: #888; border-color: #888; box-shadow: none; }
+@media (max-width: 380px) { #view-play .row { grid-template-columns: repeat(2, minmax(0, 1fr)); } #settings { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

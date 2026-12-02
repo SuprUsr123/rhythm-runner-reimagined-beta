@@ -17,32 +17,21 @@
       SHEET_IMG[si] = im;
     });
   }
-  BUILTIN.forEach(function (b) { LEVELS.push({ group: 'BUILT-IN', name: b.name, builtin: true, template: b.template, rle: b.rle }); });
   // official levels are streamed: the level string lives in assets/levels/<key>.txt and is fetched when the level
   // is chosen, then dropped again when it is no longer near the current level (see unloadStreamedLevels)
   OFFICIAL.forEach(function (o) { LEVELS.push({ group: 'OFFICIAL', name: o.name, builtin: false, data: null, stream: o.stream, creator: o.creator, stars: o.stars, coins: o.coins }); });
   var levelIdx = 0;
-  var LEVEL = LevelModel.fromTemplate(LEVELS[0].template);
-  var LEVEL_NAME = LEVELS[0].name;
+  var LEVEL = LevelModel.fromTemplate([]);
+  var LEVEL_NAME = 'Custom level';
   var levelIsDefault = true;
-  var DEMO_RLE = LEVELS[0].rle;
+  var levelSelected = false, levelPage = 0;
   var toolBtns = [];
 
   // the finish line is computed once per level by the sim (no scan of the object list per frame)
   function endX() { return LEVEL.sim().endX; }
 
-  var demoHolds = [];
-  function decodeDemo() {
-    demoHolds = [];
-    DEMO_RLE.split(' ').forEach(function (tok) {
-      var parts = tok.split(':'), v = parseInt(parts[0], 10), c = parseInt(parts[1], 10);
-      for (var i = 0; i < c; i++) demoHolds.push(v);
-    });
-  }
-  decodeDemo();
-
   // ================= state =================
-  var activeTab = 'play';
+  var activeTab = 'levels';
   var status = 'ready';           // 'ready' | 'play' | 'dead' | 'won'
   var frozen = false;             // test hook: pause the simulation, move the camera freely
   var attempts = 1;
@@ -57,7 +46,6 @@
   var flyBand = { on: false, value: 0, from: 0, to: 0, t: 0, spanPx: 600 };
   // reference _updateBackground accumulators: bg scroll and ground shift follow camera deltas
   var bgScrollPx = 0, groundShiftPx = 0, prevCamPx = null;
-  var demoActive = false, demoIdx = 0, prevDemoHold = 0;
   var coinsGot = {}, coinCount = 0;
   var DEFAULT_INF = { dx: 0, dy: 0, hidden: false, alpha: 1 };
   var dirty = true;
@@ -121,70 +109,62 @@
       loadLevel(i);
       dirty = true;
     }).catch(function () {
+      if (token !== levelFetchToken) return;
       flash('Could not load ' + L.name + '. Serve the game over http (not file://).');
     });
   }
 
   function loadLevel(i) {
     var L0 = LEVELS[i];
-    if (!L0.builtin && !L0.data && L0.stream) { loadStreamedLevel(i); return; }
+    if (!L0.data && L0.stream) { loadStreamedLevel(i); return; }
+    levelFetchToken++;
     levelIdx = i;
     var L = LEVELS[i];
-    if (L.builtin) {
-      LEVEL = LevelModel.fromTemplate(L.template);
-      DEMO_RLE = L.rle;
-      levelIsDefault = true;
-      flash('Loaded ' + L.name + '.');
-    } else {
-      try {
-        var res = LevelModel.importText(L.data, { convertDeco: false });
-        LEVEL = res.level;
-        var skipped = 0;
-        Object.keys(res.skipped).forEach(function (k) { skipped += res.skipped[k]; });
-        flash('Loaded ' + L.name + ' by ' + L.creator + ': ' + LEVEL.objs.length + ' objects, ' + skipped + ' unsupported skipped, ' + inertCount() + ' inert triggers (not simulated).');
-      } catch (e) {
-        LEVEL = LevelModel.fromTemplate([]);
-        flash('Could not load ' + L.name + ': ' + e.message);
-      }
-      DEMO_RLE = '';
+    try {
+      var res = LevelModel.importText(L.data, { convertDeco: false });
+      LEVEL = res.level;
+      LEVEL.platformer = false;
       levelIsDefault = false;
+      levelSelected = true;
+      flash('');
+    } catch (e) {
+      flash('Could not load ' + L.name + ': ' + e.message);
+      return;
     }
     LEVEL_NAME = L.name;
-    syncPlatformerUI();
     snapshotPalette();
-    decodeDemo();
     markLevel();
-    demoActive = false;
     attempts = 1;
     resetRun();
     status = 'ready';
     clearSelection(); undoStack = []; redoStack = [];
     dirty = true;
+    setTab('play');
   }
   function renderLevelList() {
     var box = document.getElementById('level-list');
-    if (!box || !box.appendChild || (box.childNodes && box.childNodes.length)) { markLevel(); return; }
-    var group = '';
-    LEVELS.forEach(function (L, i) {
-      if (L.group !== group) {
-        group = L.group;
-        var h = document.createElement('p'); h.className = 'group'; h.textContent = group;
-        box.appendChild(h);
-      }
+    if (!box) return;
+    box.textContent = '';
+    var pageSize = 6, first = levelPage * pageSize;
+    LEVELS.slice(first, first + pageSize).forEach(function (L, offset) {
+      var i = first + offset;
       var b = document.createElement('button');
       b.type = 'button'; b.className = 'level-btn';
       b.setAttribute('data-idx', i);
-      b.textContent = (i + 1) + '. ' + L.name + (L.builtin ? '' : '  (' + L.creator + ', ' + L.stars + (L.stars === 1 ? ' star' : ' stars') + ')');
-      b.onclick = function () { loadLevel(i); setTab('play'); };
+      b.textContent = (i + 1) + '. ' + L.name;
+      b.onclick = function () { loadLevel(i); };
       box.appendChild(b);
     });
+    document.getElementById('level-page').textContent = (levelPage + 1) + ' / ' + Math.ceil(LEVELS.length / pageSize);
+    document.getElementById('level-prev').disabled = levelPage === 0;
+    document.getElementById('level-next').disabled = first + pageSize >= LEVELS.length;
     markLevel();
   }
   function markLevel() {
     if (!document.querySelectorAll) return;
     var btns = document.querySelectorAll('#level-list button.level-btn');
     for (var k = 0; k < btns.length; k++) {
-      var on = +btns[k].getAttribute('data-idx') === levelIdx;
+      var on = levelSelected && +btns[k].getAttribute('data-idx') === levelIdx;
       btns[k].className = 'level-btn' + (on ? ' selected' : '');
     }
   }
@@ -192,18 +172,8 @@
     for (var k = 0; k < toolBtns.length; k++) toolBtns[k].className = 'tool' + (k === toolIndex ? ' selected' : '');
   }
 
-  function startDemo() {
-    if (!levelIsDefault) { flash('The demo only matches the unedited level. Press RESTORE, then try again.'); return; }
-    resetRun();
-    status = 'play';
-    demoActive = true; demoIdx = 0; prevDemoHold = 0;
-    holding = false; pressQueued = false;
-    dirty = true;
-  }
-
   // A press while ready / dead / won starts or restarts WITHOUT jumping; only a press during a run jumps.
   function pressJump() {
-    demoActive = false;
     if (status === 'ready') { resetRun(); status = 'play'; dirty = true; return; }
     if (status === 'dead' || status === 'won') { attempts++; resetRun(); status = 'play'; dirty = true; return; }
     if (!holding) pressQueued = (pressQueued || 0) + 1;
@@ -1071,15 +1041,6 @@
       lastDynLevel = lvNow;
       dynDirty = false;
     }
-    if (demoActive) {
-      if (demoIdx >= demoHolds.length) demoActive = false;
-      else {
-        var dh = demoHolds[demoIdx++];
-        if (dh && !prevDemoHold) pressQueued = (pressQueued || 0) + 1;
-        holding = !!dh;
-        prevDemoHold = dh;
-      }
-    }
     var lv = LEVEL.sim(), end = endX();
     // Preserve the full-frame displacement for the UFO's reference tilt calculation;
     // GameSim itself runs four substeps and its lastY is updated per substep.
@@ -1094,9 +1055,9 @@
       var r2 = p2 ? stepOne(p2, subSize, lv, hold, pressed, end) : null;
       if (p.dead || (p2 && p2.dead)) {
         if (LEVEL.platformer && p.dead && checkpointState) { respawnAtCheckpoint(); break; }
-        status = 'dead'; demoActive = false; break;
+        status = 'dead'; break;
       }
-      if (!LEVEL.platformer && (((p.dirSign || 1) >= 0 && p.x >= end) || ((p.dirSign || 1) < 0 && p.x <= 0))) { status = 'won'; demoActive = false; break; }
+      if (!LEVEL.platformer && (((p.dirSign || 1) >= 0 && p.x >= end) || ((p.dirSign || 1) < 0 && p.x <= 0))) { status = 'won'; break; }
     }
     p.frameDeltaY = p.y - p.frameStartY;
     if (p2) p2.frameDeltaY = p2.y - p2.frameStartY;
@@ -2204,7 +2165,7 @@
       }
       // the ceiling band hangs flipped from the top, its bottom edge animated down to
       // 20 + inset (reference updateGroundTiles rightTileIndex); needs the ground texture
-      // loaded: the demo enters ship mode before the first texture arrives
+      // loaded before drawing the ceiling band
       if (ceilBotY !== null && gimg && TEX_OK[groundFileOf(LEVEL)] && ceilBotY > -gimg.height && ceilBotY < CH) {
         var fimg = flippedCanvas(gimg) || gimg;
         var bandY = Math.max(0, ceilBotY - gimg.height), bandH = Math.min(ceilBotY, CH) - bandY;
@@ -3186,7 +3147,6 @@
     if (sidewaysNow()) reflectAbout(ctx, CW / 2, CH / 2);
     if (camAngle) { ctx.translate(CW / 2, CH / 2); ctx.rotate(camAngle * Math.PI / 180); ctx.translate(-CW / 2, -CH / 2); }
     renderPlayInner();
-    ctx.restore();
   }
   function renderPlayInner() {
     var drewTex = false;
@@ -3205,6 +3165,7 @@
     if (p2) drawPlayerView(ctx, playToS, 2, p2, true);
     if (showHitboxes) drawHitboxes(LEVEL.sim());
     applyPostFX(ctx, playToS);
+    ctx.restore();
     ctx.fillStyle = '#000';
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     ctx.font = '15px Arial, sans-serif';
@@ -3226,8 +3187,7 @@
       ctx.font = '15px Arial, sans-serif';
     }
     ctx.textAlign = 'center';
-    if (demoActive) box(['Demo run', 'Press any key to take over']);
-    else if (status === 'ready') box([LEVEL_NAME, 'Press to start. Then hold to jump or fly.']);
+    if (status === 'ready') box([LEVEL_NAME, 'Press to start. Then hold to jump or fly.']);
     else if (status === 'dead') box(['Crashed!', 'Tap to retry']);
     else if (status === 'won') box(['Level complete!', 'Tap to play again']);
   }
@@ -3555,9 +3515,10 @@
     try {
       var res = LevelModel.importText(text, { convertDeco: !!(document.getElementById('deco-convert') && document.getElementById('deco-convert').checked) });
       LEVEL = res.level;
+      LEVEL.platformer = false;
+      levelSelected = true;
       levelIsDefault = false;
-      syncPlatformerUI();
-      clearSelection(); undoStack = []; redoStack = [];
+        clearSelection(); undoStack = []; redoStack = [];
       var skippedIds = Object.keys(res.skipped);
       flash('Loaded ' + res.level.objs.length + ' objects' + (res.name ? ' from "' + res.name + '"' : '') + (res.converted ? ' (' + res.converted + ' decorations became blocks)' : '') +
         (skippedIds.length ? '. Skipped unsupported ids: ' + skippedIds.join(', ') : '') + '. ' + inertCount() + ' inert triggers (not simulated).');
@@ -3586,6 +3547,7 @@
   }
   function setTab(name) {
     var wasEdit = activeTab === 'edit';
+    if (name !== 'play' && activeTab === 'play') { status = 'ready'; holding = false; pressQueued = false; }
     activeTab = name;
     if (name === 'edit' && !wasEdit) setEditorBitmap(true);
     if (wasEdit && name !== 'edit') setEditorBitmap(false);
@@ -3596,7 +3558,8 @@
     document.getElementById('tab-levels').className = name === 'levels' ? 'tab on' : 'tab';
     document.getElementById('tab-edit').className = name === 'edit' ? 'tab on' : 'tab';
     if (name === 'levels') renderLevelList();
-    if (name === 'play') { resetRun(); status = 'ready'; demoActive = false; }
+    if (name === 'play' && !levelSelected) { setTab('levels'); return; }
+    if (name === 'play') { resetRun(); status = 'ready'; }
     dirty = true;
   }
 
@@ -3614,7 +3577,7 @@
     try {
       while (acc >= FRAME_MS && frames < 4 && !frozen) { acc -= FRAME_MS; frames++; advanceFrame(); }
       if (activeTab === 'edit') { panEditor(frames > 0 ? frames : 0.5); renderEdit(); }
-      else if (dirty || status === 'play') { renderPlay(); dirty = false; }
+      else if (activeTab === 'play' && (dirty || status === 'play')) { renderPlay(); dirty = false; }
     } catch (err) {
       // log each distinct failure once and keep the loop alive (the next frame re-renders)
       if (!loop._seen) loop._seen = {};
@@ -3684,14 +3647,6 @@
     mouseMode = 0;
   }
 
-  function syncPlatformerUI() {
-    var enabled = !!(LEVEL && LEVEL.platformer);
-    var toggle = document.getElementById('btn-platformer');
-    var controls = document.getElementById('platformer-controls');
-    if (toggle) { toggle.textContent = 'PLATFORMER: ' + (enabled ? 'ON' : 'OFF'); toggle.setAttribute('aria-pressed', enabled ? 'true' : 'false'); }
-    if (controls) controls.style.display = enabled ? 'flex' : 'none';
-  }
-
   function init() {
     ctx = document.getElementById('game').getContext('2d');
     // the editor's bitmap is allocated only when its tab opens (setEditorBitmap)
@@ -3706,8 +3661,6 @@
     game.addEventListener('touchstart', function (e) { e.preventDefault(); if (activeTab === 'play') pressJump(); }, { passive: false });
     game.addEventListener('touchend', function (e) { e.preventDefault(); releaseJump(); }, { passive: false });
     bind('hold', pressJump, releaseJump);
-    bind('move-left', function () { leftHeld = true; }, function () { leftHeld = false; });
-    bind('move-right', function () { rightHeld = true; }, function () { rightHeld = false; });
 
     var ed = document.getElementById('editor');
     ed.onmousedown = function (e) { beginEditPointer(e.clientX, e.clientY, e.button, e.shiftKey); };
@@ -3730,15 +3683,15 @@
     bind('pan-down', function () { panBtn.down = true; }, function () { panBtn.down = false; });
 
     click('tab-play', function () { setTab('play'); });
-    click('tab-edit', function () { setTab('edit'); });
-    click('tab-levels', function () { setTab('levels'); });
-    click('btn-play', function () { demoActive = false; resetRun(); status = 'ready'; dirty = true; });
-    click('btn-platformer', function () { LEVEL.platformer = !LEVEL.platformer; LEVEL.touch(); demoActive = false; syncPlatformerUI(); resetRun(); status = 'ready'; dirty = true; flash('Platformer Mode ' + (LEVEL.platformer ? 'enabled' : 'disabled') + '.'); });
-    click('btn-demo', startDemo);
-    click('btn-level', function () { loadLevel((levelIdx + 1) % LEVELS.length); setTab('play'); });
+    click('tab-edit', function () { levelFetchToken++; setTab('edit'); });
+    click('tab-levels', function () { levelFetchToken++; setTab('levels'); });
+    click('level-prev', function () { if (levelPage > 0) { levelPage--; renderLevelList(); } });
+    click('level-next', function () { if ((levelPage + 1) * 6 < LEVELS.length) { levelPage++; renderLevelList(); } });
+    click('btn-play', function () { resetRun(); status = 'ready'; dirty = true; });
+    click('btn-level', function () { setTab('levels'); });
     click('btn-zoom-in', function () { zoom = Math.min(2.5, zoom * 1.15); dirty = true; });
     click('btn-zoom-out', function () { zoom = Math.max(0.4, zoom / 1.15); dirty = true; });
-    click('btn-test', function () { setTab('play'); demoActive = false; resetRun(); status = 'ready'; dirty = true; });
+    click('btn-test', function () { levelSelected = true; LEVEL.platformer = false; setTab('play'); });
     click('btn-import', function () { doImport(io.value); });
     click('btn-export-code', function () { ioSetText(LevelModel.serialize(LEVEL)); flash('Level code. Copy it to save.'); });
     click('btn-export-z', function () { ioSetText(LevelModel.exportLevelString(LEVEL)); flash('Compressed level string. Paste it into Import later.'); });
@@ -3764,7 +3717,6 @@
     }
     click('set-percent', function () { showPercent = !showPercent; syncSettings(); });
     syncSettings();
-    syncPlatformerUI();
 
     var fileIn = document.getElementById('gmd-file');
     if (fileIn) fileIn.onchange = function () {
@@ -3787,7 +3739,7 @@
 
     // test hook for the headless harness
     window.RRDebug = {
-      advanceFrame: advanceFrame, startDemo: startDemo, resetRun: resetRun, clearAssets: clearAssetCaches,
+      advanceFrame: advanceFrame, resetRun: resetRun, clearAssets: clearAssetCaches,
       startPlay: function () { resetRun(); status = 'ready'; }, pressJump: pressJump, releaseJump: releaseJump,
       getStatus: function () { return status; }, getPlayer: function () { return p; }, getPlayer2: function () { return p2; },
       groupInfo: function (g) { return groupInfo([g]); }, getGroupState: function () { return groupState; },
@@ -3795,7 +3747,7 @@
       camState: function () { return { zoom: camZoom, offX: camOffX, offY: camOffY, locked: camLocked, camX: camWorldX, camY: playCamY, angle: camAngle, edge: Object.assign({}, cameraEdges), freeMode: freeCameraMode, dirSign: playerNow() ? playerNow().dirSign : 1 }; },
       fxState: function () { return Object.assign({}, fx, { tweens: fxTweens.length }); },
       emitGameplayEvent: emitGameplayEvent, getCheckpoint: function () { return checkpointState ? Object.assign({}, checkpointState) : null; },
-      getLevel: function () { return LEVEL; }, setLevel: function (l) { LEVEL = l; levelIsDefault = false; snapshotPalette(); },
+      getLevel: function () { return LEVEL; }, setLevel: function (l) { LEVEL = l; LEVEL.platformer = false; levelSelected = true; levelIsDefault = false; snapshotPalette(); },
       // test hook: read/park the play camera Y (screen px, reference _cameraY semantics)
       getCamY: function () { return playCamY; }, setCamY: function (v) { playCamY = v; dirty = true; },
       // test hook: mirror flip progress and fly band state (reference _mirrorP / _groundTargetValue)
@@ -3887,7 +3839,7 @@
       triggerColour: startTriggers
     };
 
-    setTab('play');
+    setTab('levels');
     dirty = true;
     window.requestAnimationFrame(function (t) { lastNow = t; loop(t); });
   }
