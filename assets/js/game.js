@@ -801,7 +801,11 @@
     if (t.kind === 'stop') { stopGroup(g); return; }
     var s = gstate(g);
     if (t.kind === 'toggle') s.hidden = !p.activate;
-    else if (t.kind === 'alpha') s.atw = { from: s.alpha, to: p.opacity === undefined ? 1 : p.opacity, dur: frames(p.dur), t: 0, easingType: p.easingType || 0, easingRate: p.easingRate === undefined ? 2 : p.easingRate };
+    else if (t.kind === 'alpha') {
+      var targetAlpha = p.opacity === undefined ? 1 : p.opacity;
+      if (!(p.dur > 0)) { s.alpha = targetAlpha; s.atw = null; }
+      else s.atw = { from: s.alpha, to: targetAlpha, dur: frames(p.dur), t: 0, easingType: p.easingType || 0, easingRate: p.easingRate === undefined ? 2 : p.easingRate };
+    }
     else if (t.kind === 'move') s.tweens.push({ dx: p.dx || 0, dy: p.dy || 0, dur: frames(p.dur), t: 0, easingType: p.easingType || 0, easingRate: p.easingRate === undefined ? 2 : p.easingRate });
     else if (t.kind === 'rotate') {
       var totalDeg = (p.degrees || 0) + ((p.times360 || 0) * 360);
@@ -1963,7 +1967,8 @@
     return true;
   }
 
-  var PLAY_HIDDEN = { 1755: true };
+  // Web Dashers hides editor-only D blocks and the J, S and H control blocks.
+  var PLAY_HIDDEN = { 1755: true, 1813: true, 1829: true, 1859: true };
   function drawWorld(g, toS, s, live) {
     var gz = toS(0, 0);
     // reference updateGroundTiles: the ground pattern is world-locked and only SHIFTED by
@@ -1979,7 +1984,7 @@
       if (live && o.hidden) continue;          // reference key 135: the sprite is hidden during play
       if (live && PLAY_HIDDEN[o.id]) continue;      // reference: editor-only dblock sprites are hidden during play
       var inf = live ? (o.groups ? groupInfo(o.groups) : DEFAULT_INF) : null;
-      if (inf && inf.hidden) continue;
+      if (inf && (inf.hidden || inf.alpha <= 0)) continue;
       // reference _applyChannelAlpha: channel opacity applies as sprite alpha
       g.globalAlpha = (inf ? inf.alpha : 1) * (live && canColor(o.id) ? channelAlphaOf(o.col || defChannel(o.id)) : 1);
       var fp = footFast(o);
@@ -2117,6 +2122,8 @@
     // 620 - inset and drops a ceiling band in from the top to 20 + inset over 0.5 s
     // (inset = (600 - corridorSpanPx)/2: ship/ufo/wave 0, ball 60, spider 30). At rest the bands
     // coincide with the physics corridor edges because the camera locks its centre at y 320.
+    // Object opacity belongs to the object, not to the ground or its edge line.
+    g.globalAlpha = 1;
     var bandInset = Math.max(0, (600 - flyBand.spanPx) / 2);
     var groundTopY = gz.y, ceilBotY = null;
     if (live && flyBand.value > 0.001) {
