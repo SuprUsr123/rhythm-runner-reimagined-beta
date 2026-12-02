@@ -248,7 +248,7 @@
   // Camera 2.2 controls. The camera remains a Canvas 2D transform: no shader or WebGL path.
   var CAM_LOCK_MODES = { ship: true, ufo: true, wave: true, ball: true, spider: true, swing: true };
   var camZoom = 1, camOffX = 0, camOffY = 0, camLocked = false, camTweens = [], camAngle = 0, camWorldX = 0;
-  var cameraStatic = null, cameraEdges = {};
+  var cameraStatic = null, cameraFollowY = null, cameraEdges = {};
   var freeCameraMode = false, freeCamEasing = 10, freeCamPadding = 0.5;
   var timeWarp = 1, lastTriggerX = null, triggerSweep = null, trigTouching = {};
   var p1GravityScale = 1, p2GravityScale = 1;
@@ -286,19 +286,27 @@
     if (params.axis !== 1) queueCameraTween({ key: 'offY', from: camOffY, to: params.dy || 0, n: n, t: 0, easingType: params.easingType || 0, easingRate: params.easingRate === undefined ? 2 : params.easingRate });
   }
   function startStaticCamera(params) {
-    if (params.exit) {
-      var snapExit = !!params.exitInstant;
-      cameraStatic = null; camLocked = false;
-      if (snapExit) updatePlayCamera(true, 1);
-      return;
+    var axes = params.axis === 1 ? ['x'] : params.axis === 2 ? ['y'] : ['x', 'y'];
+    if (!cameraStatic && params.exit) return;
+    if (!cameraStatic) { cameraStatic = {}; cameraFollowY = playCamY; }
+    for (var i = 0; i < axes.length; i++) {
+      var axis = axes[i], previous = cameraStatic[axis];
+      if (params.exit) {
+        if (previous && !previous.exiting) {
+          previous.exiting = true; previous.elapsed = 0;
+          previous.duration = camFrames(params.dur); previous.instant = !!params.exitInstant;
+          previous.easingType = params.easingType || 0;
+          previous.easingRate = params.easingRate === undefined ? 2 : params.easingRate;
+        }
+      } else {
+        if (!findGroupPosition(params.target)) continue;
+        cameraStatic[axis] = { group: params.target, from: previous ? previous.last : (axis === 'x' ? camWorldX : playCamY),
+          last: axis === 'x' ? camWorldX : playCamY, elapsed: 0, duration: camFrames(params.dur), exiting: false,
+          easingType: params.easingType || 0, easingRate: params.easingRate === undefined ? 2 : params.easingRate };
+      }
     }
-    var target = findGroupPosition(params.target);
-    if (!target) return;
-    cameraStatic = { group: params.target, follow: !!params.follow, axis: params.axis || 0, anchorX: target.x, anchorY: target.y,
-      fromX: camWorldX, fromY: playCamY, elapsed: 0, duration: camFrames(params.dur),
-      easingType: params.easingType || 0, easingRate: params.easingRate === undefined ? 2 : params.easingRate,
-      followEasing: Math.max(0.1, params.followEasing || 1), smoothVelocity: !!params.smoothVelocity, smoothVelocityMod: params.smoothVelocityMod === undefined ? 1 : params.smoothVelocityMod };
-    camLocked = true;
+    camLocked = !!(cameraStatic.x || cameraStatic.y);
+    if (!camLocked) { cameraStatic = null; cameraFollowY = null; }
   }
   function tickCamera(frameScale) {
     frameScale = frameScale === undefined ? 1 : frameScale;
@@ -325,59 +333,61 @@
   function updatePlayCamera(snap, frameScale) {
     frameScale = frameScale === undefined ? (timeWarp || 1) : frameScale;
     if (!p) return;
-    if (cameraStatic) {
-      var target = cameraStatic.follow ? findGroupPosition(cameraStatic.group) : { x: cameraStatic.anchorX, y: cameraStatic.anchorY };
-      if (target) {
-        var tx = target.x - camOffX;
-        var ty = CH / 2 - GROUND_SY + 2 * camZoom * (target.y - camOffY);
-        var axisX = cameraStatic.axis !== 2, axisY = cameraStatic.axis !== 1;
-        if (cameraStatic.duration > 0 && cameraStatic.elapsed < cameraStatic.duration) {
-          cameraStatic.elapsed = Math.min(cameraStatic.duration, cameraStatic.elapsed + frameScale);
-          var f = easingSample(cameraStatic.easingType, cameraStatic.easingRate, cameraStatic.elapsed / cameraStatic.duration);
-          if (axisX) camWorldX = cameraStatic.fromX + (tx - cameraStatic.fromX) * f;
-          if (axisY) playCamY = cameraStatic.fromY + (ty - cameraStatic.fromY) * f;
-        } else if (cameraStatic.follow) {
-          var follow = 1 - Math.pow(0.9, frameScale * cameraStatic.followEasing * (cameraStatic.smoothVelocity ? Math.max(0.1, cameraStatic.smoothVelocityMod) : 1));
-          if (axisX) camWorldX += (tx - camWorldX) * follow;
-          if (axisY) playCamY += (ty - playCamY) * follow;
-        } else {
-          // A non-follow Static Camera is a fixed anchor, not a one-time tween that
-          // falls back to the player camera as soon as its move time has elapsed.
-          if (axisX) camWorldX = tx;
-          if (axisY) playCamY = ty;
-        }
-      }
+    if (cameraStatic && cameraFollowY !== null) playCamY = cameraFollowY;
+    camWorldX = p.x;
+    // Sideways gameplay travels along world Y; keep that coordinate in view.
+    if (p.sideways) {
+      var sideTargetY = CH / 2 - GROUND_SY + 2 * camZoom * (p.y - camOffY);
+      var sideEase = 1 - Math.pow(0.9, frameScale * (freeCameraMode ? freeCamEasing : 1));
+      if (snap) playCamY = sideTargetY; else playCamY += (sideTargetY - playCamY) * sideEase;
+    }
+    // The Camera Mode trigger can release the normal fly-corridor camera lock.
+    else if ((!freeCameraMode || p2) && CAM_LOCK_MODES[p.mode] && p.flyCeil !== null && p.flyCeil !== undefined) {
+      var fc = (p.flyFloor + p.flyCeil) / 2;
+      var flyTarget = Math.max(0, 2 * fc - 320 + REF_O), flyFollow = 1 - Math.pow(0.9, frameScale);
+      if (snap) playCamY = flyTarget; else playCamY += (flyTarget - playCamY) * flyFollow;
     } else {
-      camWorldX = p.x;
-      // Sideways gameplay travels along world Y; keep that coordinate in view.
-      if (p.sideways) {
-        var sideTargetY = CH / 2 - GROUND_SY + 2 * camZoom * (p.y - camOffY);
-        var sideEase = 1 - Math.pow(0.9, frameScale * (freeCameraMode ? freeCamEasing : 1));
-        if (snap) playCamY = sideTargetY; else playCamY += (sideTargetY - playCamY) * sideEase;
-      }
-      // The Camera Mode trigger can release the normal fly-corridor camera lock.
-      else if ((!freeCameraMode || p2) && CAM_LOCK_MODES[p.mode] && p.flyCeil !== null && p.flyCeil !== undefined) {
-        var fc = (p.flyFloor + p.flyCeil) / 2;
-        var flyTarget = Math.max(0, 2 * fc - 320 + REF_O), flyFollow = 1 - Math.pow(0.9, frameScale);
-        if (snap) playCamY = flyTarget; else playCamY += (flyTarget - playCamY) * flyFollow;
+      var yr = 2 * p.y, cy = playCamY, targetY = cy;
+      var freeFlying = freeCameraMode && !p2 && CAM_LOCK_MODES[p.mode];
+      var freeMargin = 2 * (130 - 128 * freeCamPadding);
+      var topThreshold = freeFlying ? freeMargin : 140;
+      var bottomThreshold = freeFlying ? freeMargin : 80;
+      var A = cy - REF_O + 320;
+      if (!p.flip) {
+        if (yr > A + topThreshold) targetY = yr - 320 - topThreshold + REF_O;
+        else if (yr < A - bottomThreshold) targetY = yr - 320 + bottomThreshold + REF_O;
       } else {
-        var yr = 2 * p.y, cy = playCamY, targetY = cy;
-        var freeFlying = freeCameraMode && !p2 && CAM_LOCK_MODES[p.mode];
-        var freeMargin = 2 * (130 - 128 * freeCamPadding);
-        var topThreshold = freeFlying ? freeMargin : 140;
-        var bottomThreshold = freeFlying ? freeMargin : 80;
-        var A = cy - REF_O + 320;
-        if (!p.flip) {
-          if (yr > A + topThreshold) targetY = yr - 320 - topThreshold + REF_O;
-          else if (yr < A - bottomThreshold) targetY = yr - 320 + bottomThreshold + REF_O;
-        } else {
-          if (yr > A + bottomThreshold) targetY = yr - 320 - bottomThreshold + REF_O;
-          else if (yr < A - topThreshold) targetY = yr - 320 + topThreshold + REF_O;
-        }
-        if (targetY < 0) targetY = 0;
-        var camEase = freeFlying ? Math.min(1, frameScale / freeCamEasing) : 1 - Math.pow(0.9, frameScale);
-        if (snap) playCamY = targetY; else playCamY += (targetY - playCamY) * camEase;
+        if (yr > A + bottomThreshold) targetY = yr - 320 - bottomThreshold + REF_O;
+        else if (yr < A - topThreshold) targetY = yr - 320 + topThreshold + REF_O;
       }
+      if (targetY < 0) targetY = 0;
+      var camEase = freeFlying ? Math.min(1, frameScale / freeCamEasing) : 1 - Math.pow(0.9, frameScale);
+      if (snap) playCamY = targetY; else playCamY += (targetY - playCamY) * camEase;
+    }
+    if (cameraStatic) {
+      cameraFollowY = playCamY;
+      var axes = ['x', 'y'];
+      for (var i = 0; i < axes.length; i++) {
+        var axis = axes[i], st = cameraStatic[axis];
+        if (!st) continue;
+        var follow = axis === 'x' ? camWorldX : playCamY;
+        st.elapsed += frameScale;
+        var fraction = st.duration > 0 && !st.instant ? easingSample(st.easingType, st.easingRate, Math.min(1, st.elapsed / st.duration)) : 1;
+        var value;
+        if (st.exiting) {
+          value = st.last + (follow - st.last) * fraction;
+          if (fraction >= 1) cameraStatic[axis] = null;
+        } else {
+          var target = findGroupPosition(st.group);
+          if (!target) { cameraStatic[axis] = null; continue; }
+          var to = axis === 'x' ? target.x - camOffX : CH / 2 - GROUND_SY + 2 * camZoom * (target.y - camOffY);
+          value = st.from + (to - st.from) * fraction;
+        }
+        st.last = value;
+        if (axis === 'x') camWorldX = value; else playCamY = value;
+      }
+      camLocked = !!(cameraStatic.x || cameraStatic.y);
+      if (!camLocked) { cameraStatic = null; cameraFollowY = null; }
     }
     applyCameraEdges();
   }
@@ -823,7 +833,7 @@
     camZoom = 1; camOffX = 0; camOffY = 0; camLocked = false; camTweens = []; camAngle = 0;
     resetFx();
     setupChannels();
-    camWorldX = p ? p.x : 0; cameraStatic = null; cameraEdges = {}; freeCameraMode = false; freeCamEasing = 10; freeCamPadding = 0.5;
+    camWorldX = p ? p.x : 0; cameraStatic = null; cameraFollowY = null; cameraEdges = {}; freeCameraMode = false; freeCamEasing = 10; freeCamPadding = 0.5;
     rebuildGroupCenters();
     fireStartTriggers();
     startColourTriggers();
@@ -3148,6 +3158,8 @@
     if (fx.cgEnabled) fxCrt(g, fxCvs, fxCtx);
   }
   function renderPlay() {
+    // Paint the untransformed viewport so rotated frames cannot leave old pixels behind.
+    ctx.fillStyle = bgColor(); ctx.fillRect(0, 0, CW, CH);
     ctx.save();
     if (camAngle) { ctx.translate(CW / 2, CH / 2); ctx.rotate(camAngle * Math.PI / 180); ctx.translate(-CW / 2, -CH / 2); }
     renderPlayInner();
