@@ -1481,6 +1481,11 @@ var GameSim = (function () {
   var FLY_MODES = { ship: 300, ufo: 300, wave: 300, ball: 240, spider: 270, swing: 300 };
 
   function setMode(p, mode, portalY) {
+    // Web Dashers' cube portal exits spider mode by clearing its velocity and
+    // grounded/jump state. The next collision establishes whether the cube can jump.
+    if (p.mode === 'spider' && mode === 'cube') {
+      p.vy = 0; p.onGround = false; p.canJump = false; p.isJumping = false; p.rot = 0;
+    }
     p.dashing = false; p.dashVy = 0;
     p.gdModeTick = p.tickN;                 // reference _gdModeTick: slope crash grace after mode changes
     // reference player.js enter*Mode: fly bounds centre on the PORTAL's y (portal.portalY ??
