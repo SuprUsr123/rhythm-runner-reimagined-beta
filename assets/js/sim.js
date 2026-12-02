@@ -493,9 +493,11 @@ var GameSim = (function () {
     var D = lv.dyn || NO_DYN;
     var aS = lv.g.ground.concat(cand(lv.g.solids, p.x - xPad, p.x + xPad), dynF(D.solids, p.x - xPad, p.x + xPad));
     var aSp = cand(lv.g.spikes, p.x - xPad, p.x + xPad).concat(dynF(D.spikes, p.x - xPad, p.x + xPad));
-    if (goingUp) {
+    // Web Dashers removes the fly corridor while gameplay is sideways. In the
+    // swapped physics frame these bounds would otherwise refer to world X.
+    if (!p.sideways && goingUp) {
       if (p.flyCeil !== null && p.flyCeil !== undefined && p.flyCeil > startY + 0.5) best = p.flyCeil;
-    } else {
+    } else if (!p.sideways) {
       if (p.flyFloor !== null && p.flyFloor !== undefined && p.flyFloor < startY - 0.5) best = p.flyFloor;
     }
     for (i = 0; i < aS.length; i++) {
@@ -1411,7 +1413,8 @@ var GameSim = (function () {
       collideHorizontal(p, lv, out);
     }
     // reference cap: the player dies above the level top (7560 in 2x units)
-    if (!NOCLIP && (p.y > 3780 || p.y < -3780)) { out.died = true; try { if (typeof window !== 'undefined') window.__killer = { k: 'site' + 10 }; } catch (e) { } }
+    var worldY = p.sideways ? p.x : p.y;
+    if (!NOCLIP && (worldY > 3780 || worldY < -3780)) { out.died = true; try { if (typeof window !== 'undefined') window.__killer = { k: 'site' + 10 }; } catch (e) { } }
     collide(p, lv, out, stepInput);
     if (out.died) p.dead = true;
     if (!p.dead && !stepInput.platformer) p.x += sub * p.speed * C.D * (p.dirSign || 1);     // classic auto-run
@@ -1429,7 +1432,7 @@ var GameSim = (function () {
     // fly-band ceiling when gravity is flipped); cube and robot are exempt ('iscube').
     var flySize = p.mode === 'wave' ? (p.isMini ? 3 : 4.5) : p.half;
     var flyCubeM = p.mode === 'cube' || p.mode === 'robot';
-    if (!p.dead && !p.freeModeCamera && !stepInput.freeModeCamera && p.flyFloor !== null && p.flyFloor !== undefined) {
+    if (!p.dead && !p.sideways && !p.freeModeCamera && !stepInput.freeModeCamera && p.flyFloor !== null && p.flyFloor !== undefined) {
       if (p.y <= p.flyFloor + flySize && (p.vy <= 0 || p.onGround)) {
         if (!p.flip || !flyCubeM) {
           p.y = p.flyFloor + flySize; p.vy = 0;
@@ -1439,7 +1442,7 @@ var GameSim = (function () {
         }
       }
     }
-    if (!p.dead && !p.freeModeCamera && !stepInput.freeModeCamera && p.flyCeil !== null && p.flyCeil !== undefined && !flyCubeM) {
+    if (!p.dead && !p.sideways && !p.freeModeCamera && !stepInput.freeModeCamera && p.flyCeil !== null && p.flyCeil !== undefined && !flyCubeM) {
       if (p.y + flySize >= p.flyCeil) {
         // reference hitGround + onCeiling: the spider can teleport from a pinned ceiling
         p.y = p.flyCeil - flySize; p.vy = 0; p.onGround = false; p.onCeiling = true; p.canJump = true; p.isJumping = false;
