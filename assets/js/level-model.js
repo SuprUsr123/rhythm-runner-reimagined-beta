@@ -561,7 +561,7 @@ var LevelModel = (function () {
           var rex = (rw * rcs + rh * rsn) / 2, rey = (rw * rsn + rh * rcs) / 2;
           L.solids.push({ x0: rcx - rex, x1: rcx + rex, y0: rcy - rey, y1: rcy + rey, cx: rcx, cy: rcy, w: rw, h: rh, rot: o.rot, rotSolid: true });
         }
-        else if (o.sx || o.sy) {
+        else if (o.sx || o.sy || (((((o.rot || 0) % 180) + 180) % 180) === 90)) {
           var scx = x0 + fp.w * CELL / 2, scy = y0 + fp.h * CELL / 2;
           var sw = fp.w * CELL * (o.sx || 1) / 2, sh = fp.h * CELL * (o.sy || 1) / 2;
           if (((((o.rot || 0) % 180) + 180) % 180) === 90) { var swT = sw; sw = sh; sh = swT; }   // a quarter turn swaps the box

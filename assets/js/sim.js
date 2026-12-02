@@ -1242,11 +1242,14 @@ var GameSim = (function () {
       // on each covered edge, i.e. >2.5 here — a shallower corner clip is not a landing
       var landX = p.x + H - 2.5 > s.x0 && p.x - H + 2.5 < s.x1;
       var landed = false;
+      // The reference uses a 10-unit inset for the landing test. A direction
+      // change can begin slightly inside a wall before sideways gravity acts.
+      var landInset = p.sideways ? 10 : 0;
       if (flip > 0) {
-        landed = landX && p.vy <= 0 && p.lastY - H >= s.y1 - C.EPS && B < s.y1;
+        landed = landX && p.vy <= 0 && p.lastY - H >= s.y1 - C.EPS - landInset && (!p.sideways || B >= s.y1 - landInset) && B < s.y1;
         if (landed) p.y = s.y1 + H;
       } else {
-        landed = landX && p.vy >= 0 && p.lastY + H <= s.y0 + C.EPS && T > s.y0;
+        landed = landX && p.vy >= 0 && p.lastY + H <= s.y0 + C.EPS + landInset && (!p.sideways || T <= s.y0 + landInset) && T > s.y0;
         if (landed) p.y = s.y0 - H;
       }
       if (landed) {
