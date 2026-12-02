@@ -1053,6 +1053,7 @@ var GameSim = (function () {
           pr.kind !== 'dualOn' && pr.kind !== 'dualOff') lastModePortalY = pr.cy;
     }
     if (p.tpIgnore && !touchingTP) p.tpIgnore = false;
+    if (newPortals.length) out.portalData = newPortals;
     if (newPortals.length === 1) {
       out.portal = newPortals[0].kind;
       if (newPortals[0].kind === 'teleport') out.teleportY = newPortals[0].target;

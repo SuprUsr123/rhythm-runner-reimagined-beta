@@ -596,6 +596,8 @@ var LevelModel = (function () {
         var pg = WD_GRIDS[o.id] || [30, 90];
         var pcx = x0 + fp.w * CELL / 2, pcy = y0 + fp.h * CELL / 2;
         var pr = { cx: pcx, cy: pcy, w: pg[0], h: pg[1], rot: o.rot || 0, kind: PORTAL[o.id], target: pcy + 90 };
+        if (o.freeMode) pr.freeMode = true;
+        if (o.cameraSettings) pr.cameraSettings = o.cameraSettings;
         if (o.tele !== undefined) pr.target = pcy + o.tele;   // key 54: custom teleport y offset
         if (PORTAL[o.id] === 'teleport') {
           // reference hitboxShift = -30 world units, teleport portals only; shift along the facing axis
@@ -691,6 +693,8 @@ var LevelModel = (function () {
       if (o.zLayer !== undefined && o.zLayer !== 0) s += ',24,' + o.zLayer;
       if (o.zOrder !== undefined && o.zOrder !== 0) s += ',25,' + o.zOrder;
       if (o.tele !== undefined) s += ',54,' + o.tele;
+      if (o.freeMode) s += ',111,1';
+      if (o.cameraSettings) s += ',112,1,113,' + o.cameraSettings.easing + ',114,' + o.cameraSettings.padding;
       if (o.editorLayer2 !== undefined && o.editorLayer2 !== 0) s += ',61,' + o.editorLayer2;
       if (o.groups && o.groups.length) s += ',57,' + o.groups.join('.');
       if (TEXT[o.id] && o.text !== undefined) s += ',31,' + bytesToB64url(fflate.strToU8(o.text));
@@ -874,6 +878,11 @@ var LevelModel = (function () {
       if (d.k24) rec.zLayer = parseInt(d.k24, 10) || 0;
       if (d.k25) rec.zOrder = parseInt(d.k25, 10) || 0;
       if (d.k61) rec.editorLayer2 = parseInt(d.k61, 10) || 0;
+      if (kind === 'portal' && d.k111 === '1') rec.freeMode = true;
+      if (kind === 'portal' && d.k112 === '1') {
+        var portalEasing = parseFloat(d.k113), portalPadding = parseFloat(d.k114);
+        rec.cameraSettings = { easing: Math.max(1, Math.min(40, isFinite(portalEasing) ? portalEasing : 0)), padding: Math.max(0, Math.min(1, isFinite(portalPadding) ? portalPadding : 0)) };
+      }
       if (d.k54 !== undefined && kind === 'portal') rec.tele = parseFloat(d.k54) || 0;   // teleport portal y offset (key 54)
       if (grp.length) rec.groups = grp.slice();
       if (TRIG[id]) {

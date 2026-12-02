@@ -236,7 +236,7 @@
   }
   function disableDual() { p2 = null; }
 
-  function applyPortal(kind, r, pl) {
+  function applyPortal(kind, r, pl, portal) {
     pl = pl || p;
     if (kind === 'gravDown') { GS.gravityPortal(pl, false, 0.5); return; }
     if (kind === 'gravUp') { GS.gravityPortal(pl, true, 0.5); return; }
@@ -260,14 +260,26 @@
     }
     if (kind === 'dualOn') { if (pl === p) enableDual(); return; }
     if (kind === 'dualOff') { if (pl === p) disableDual(); return; }
-    GS.setMode(pl, kind, r && r.portalY !== undefined ? r.portalY : undefined);
+    var changedMode = pl.mode !== kind;
+    if (!changedMode && CAM_LOCK_MODES[kind]) return;
+    GS.setMode(pl, kind, portal ? portal.cy : (r && r.portalY !== undefined ? r.portalY : undefined));
+    if (pl === p && !p2 && changedMode) {
+      freeCameraMode = !!(portal && portal.freeMode);
+      if (freeCameraMode) {
+        pl.flyFloor = null; pl.flyCeil = null;
+        if (portal.cameraSettings) {
+          freeCamEasing = portal.cameraSettings.easing;
+          freeCamPadding = portal.cameraSettings.padding;
+        }
+      }
+    }
   }
 
   // Camera 2.2 controls. The camera remains a Canvas 2D transform: no shader or WebGL path.
-  var CAM_LOCK_MODES = { ship: true, ufo: true, wave: true, ball: true, spider: true };
+  var CAM_LOCK_MODES = { ship: true, ufo: true, wave: true, ball: true, spider: true, swing: true };
   var camZoom = 1, camOffX = 0, camOffY = 0, camLocked = false, camTweens = [], camAngle = 0, camWorldX = 0;
   var cameraStatic = null, cameraEdges = {};
-  var freeCameraMode = false, freeCamEasing = 1, freeCamPadding = 0;
+  var freeCameraMode = false, freeCamEasing = 10, freeCamPadding = 0.5;
   var timeWarp = 1, lastTriggerX = null, triggerSweep = null, trigTouching = {};
   var p1GravityScale = 1, p2GravityScale = 1;
   function playerNow() { return p; }
@@ -376,14 +388,16 @@
         if (snap) playCamY = sideTargetY; else playCamY += (sideTargetY - playCamY) * sideEase;
       }
       // The Camera Mode trigger can release the normal fly-corridor camera lock.
-      else if (!freeCameraMode && CAM_LOCK_MODES[p.mode] && p.flyCeil !== null && p.flyCeil !== undefined) {
+      else if ((!freeCameraMode || p2) && CAM_LOCK_MODES[p.mode] && p.flyCeil !== null && p.flyCeil !== undefined) {
         var fc = (p.flyFloor + p.flyCeil) / 2;
         var flyTarget = Math.max(0, 2 * fc - 320 + REF_O), flyFollow = 1 - Math.pow(0.9, frameScale);
         if (snap) playCamY = flyTarget; else playCamY += (flyTarget - playCamY) * flyFollow;
       } else {
         var yr = 2 * p.y, cy = playCamY, targetY = cy;
-        var pad = freeCameraMode ? freeCamPadding * CH * 0.5 : 0;
-        var topThreshold = 140 + pad, bottomThreshold = 80 + pad;
+        var freeFlying = freeCameraMode && !p2 && CAM_LOCK_MODES[p.mode];
+        var freeMargin = 2 * (130 - 128 * freeCamPadding);
+        var topThreshold = freeFlying ? freeMargin : 140;
+        var bottomThreshold = freeFlying ? freeMargin : 80;
         var A = cy - REF_O + 320;
         if (!p.flip) {
           if (yr > A + topThreshold) targetY = yr - 320 - topThreshold + REF_O;
@@ -393,7 +407,7 @@
           else if (yr < A - topThreshold) targetY = yr - 320 + topThreshold + REF_O;
         }
         if (targetY < 0) targetY = 0;
-        var camEase = 1 - Math.pow(0.9, frameScale * (freeCameraMode ? freeCamEasing : 1));
+        var camEase = freeFlying ? Math.min(1, frameScale / freeCamEasing) : 1 - Math.pow(0.9, frameScale);
         if (snap) playCamY = targetY; else playCamY += (targetY - playCamY) * camEase;
       }
     }
@@ -467,14 +481,14 @@
     var lvStep = sideways ? LevelModel.transposeSim(lv) : lv;
     var playerPressed = pressed && !pl.stopJumpUntilRelease;
     var playerHold = hold && !pl.stopJumpUntilRelease;
-    var r = GS.step(pl, sub, { pressed: playerPressed, hold: playerHold, platformer: !!LEVEL.platformer, left: pl === p ? leftHeld : false, right: pl === p ? rightHeld : false, freeModeCamera: freeCameraMode }, lvStep);
+    var r = GS.step(pl, sub, { pressed: playerPressed, hold: playerHold, platformer: !!LEVEL.platformer, left: pl === p ? leftHeld : false, right: pl === p ? rightHeld : false, freeModeCamera: freeCameraMode && !p2 }, lvStep);
     if (sideways) swapSidewaysFrame(pl);
     if (r.died && !pl.__deathLogged && typeof window !== 'undefined' && window.__onDeath) { pl.__deathLogged = true; try { window.__onDeath(pl, r, lvStep); } catch (e) { } }
     if (r.portal) {
       // stacked portals arrive as an array (gamemode + gravity + size at the same spot)
       if (r.portal instanceof Array) {
-        for (var pi = 0; pi < r.portal.length; pi++) applyPortal(r.portal[pi], r, pl);
-      } else applyPortal(r.portal, r, pl);
+        for (var pi = 0; pi < r.portal.length; pi++) applyPortal(r.portal[pi], r, pl, r.portalData && r.portalData[pi]);
+      } else applyPortal(r.portal, r, pl, r.portalData && r.portalData[0]);
     }
     if (r.speed !== null) GS.setSpeed(pl, r.speed);
     if (r.checkpoint) activateCheckpoint(r.checkpoint, pl);
@@ -738,7 +752,7 @@
     p.gravityScale = cp.gravityScale; p.dirSign = cp.dirSign; p.mirrored = cp.mirrored;
     p.onGround = false; p.canJump = false; p.lastX = p.x; p.lastY = p.y; p.vx = 0; p.vy = 0;
     p.frameStartY = p.y; p.frameDeltaY = 0;
-    p.stopMoveUntilRelease = false; p.stopJumpUntilRelease = false; p.freeModeCamera = freeCameraMode;
+    p.stopMoveUntilRelease = false; p.stopJumpUntilRelease = false; p.freeModeCamera = false;
     lastTriggerX = p.x; triggerSweep = null;
     emitGameplayEvent(64, 1);
     return true;
@@ -790,7 +804,7 @@
     if (t.kind === 'camoffset') { startCamOffset(p); return; }
     if (t.kind === 'static') { startStaticCamera(p); return; }
     if (t.kind === 'cameraEdge') { if (p.edge >= 1 && p.edge <= 4) { if (g > 0) cameraEdges[p.edge] = g; else delete cameraEdges[p.edge]; } return; }
-    if (t.kind === 'cameraMode') { freeCameraMode = !!p.freeMode; if (p.editSettings) { freeCamEasing = Math.max(1, Math.min(40, p.easing || 1)); freeCamPadding = Math.max(0, Math.min(1, p.padding || 0)); } return; }
+    if (t.kind === 'cameraMode') { freeCameraMode = !!p.freeMode; if (freeCameraMode && playerNow() && CAM_LOCK_MODES[playerNow().mode] && !p2) { playerNow().flyFloor = null; playerNow().flyCeil = null; } if (p.editSettings) { freeCamEasing = Math.max(1, Math.min(40, p.easing || 1)); freeCamPadding = Math.max(0, Math.min(1, p.padding || 0)); } return; }
     if (t.kind === 'camrot') { startCamAngle(t.p); return; }
     if (t.kind === 'rotategp') {
       if (t.p.changeChannel) setChannel(t.p.targetChannel, t.p.move === 2 || t.p.move === 3);
@@ -837,7 +851,7 @@
     camZoom = 1; camOffX = 0; camOffY = 0; camLocked = false; camTweens = []; camAngle = 0;
     resetFx();
     setupChannels();
-    camWorldX = p ? p.x : 0; cameraStatic = null; cameraEdges = {}; freeCameraMode = false; freeCamEasing = 1; freeCamPadding = 0;
+    camWorldX = p ? p.x : 0; cameraStatic = null; cameraEdges = {}; freeCameraMode = false; freeCamEasing = 10; freeCamPadding = 0.5;
     rebuildGroupCenters();
     fireStartTriggers();
     startColourTriggers();
@@ -1969,7 +1983,7 @@
     g.translate((a.x + b.x) / 2, (a.y + b.y) / 2);
     g.rotate((o.rot || 0) * Math.PI / 180 + (rotationExtra || 0));
     g.scale(o.flipX ? -1 : 1, o.flipY ? -1 : 1);
-    g.fillStyle = '#111'; g.strokeStyle = '#fff'; g.lineWidth = 2;
+    g.fillStyle = '#111'; g.strokeStyle = '#fff'; g.lineWidth = 5;
     if (kind === 'solid') {
       g.fillRect(-w / 2, -h / 2, w, h);
       g.strokeRect(-w / 2 + 1, -h / 2 + 1, w - 2, h - 2);
@@ -2104,7 +2118,7 @@
         if (drawSpriteObj(g, toS, o, x0, y1, 1, rotationExtra, pulseTint)) continue;    // real GD portal / boost sprite
         var lbl = kind === 'exit' ? LABEL_EXIT : kind === 'speed' ? (SPEED_LABEL[o.id] || '') : (PORTAL_LABEL[LevelModel.PORTAL[o.id]] || '?');
         g.fillStyle = '#fff'; g.fillRect(a.x, a.y, w, h);
-        g.strokeStyle = '#000'; g.lineWidth = 3; g.strokeRect(a.x + 2, a.y + 2, w - 4, h - 4);
+        g.strokeStyle = '#000'; g.lineWidth = window.RR_TIER === 'none' ? 7 : 3; g.strokeRect(a.x + 2, a.y + 2, w - 4, h - 4);
         g.fillStyle = '#000'; g.font = 'bold ' + Math.round(16 * s / 2) + 'px Arial, sans-serif';
         g.textAlign = 'center'; g.textBaseline = 'middle';
         g.fillText(lbl, a.x + w / 2, a.y + h / 2);
@@ -2120,7 +2134,7 @@
         if (drawSpriteObj(g, toS, o, x0, y1, 1, rotationExtra, pulseTint)) continue;    // real GD orb ring sprite
         var c = toS(x0 + fp.w * CELL / 2, y0 + fp.h * CELL / 2), r = 15 * s;
         g.fillStyle = '#fff'; g.beginPath(); g.arc(c.x, c.y, r, 0, Math.PI * 2); g.fill();
-        g.strokeStyle = '#000'; g.lineWidth = 3; g.stroke();
+        g.strokeStyle = '#000'; g.lineWidth = window.RR_TIER === 'none' ? 7 : 3; g.stroke();
         g.fillStyle = '#000'; g.font = 'bold ' + Math.round(13 * s / 2) + 'px Arial, sans-serif';
         g.textAlign = 'center'; g.textBaseline = 'middle';
         g.fillText(ORB_LABEL[o.id] || '', c.x, c.y);
@@ -2131,7 +2145,7 @@
         if (drawSpriteObj(g, toS, o, x0, y1, got ? 0.3 : 1, rotationExtra, pulseTint)) continue;   // real GD coin sprite
         g.fillStyle = got ? '#888' : '#fff';
         g.beginPath(); g.arc(cc.x, cc.y, rr, 0, Math.PI * 2); g.fill();
-        g.strokeStyle = '#000'; g.lineWidth = 3; g.stroke();
+        g.strokeStyle = '#000'; g.lineWidth = window.RR_TIER === 'none' ? 7 : 3; g.stroke();
         g.beginPath(); g.arc(cc.x, cc.y, rr * 0.5, 0, Math.PI * 2); g.stroke();
       }
     }
