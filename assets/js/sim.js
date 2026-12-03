@@ -80,7 +80,7 @@ var GameSim = (function () {
     return { x0: o.cx - r, x1: o.cx + r };
   }
   function buildGrids(lv) {
-    var keys = ['spikes', 'portals', 'speeds', 'pads', 'orbs', 'coins', 'slopes', 'solids', 'breakables', 'forceBlocks'];
+    var keys = ['spikes', 'portals', 'speeds', 'pads', 'orbs', 'coins', 'slopes', 'solids', 'breakables', 'forceBlocks', 'specialBlocks'];
     var g = {}, k, i, j;
     for (k = 0; k < keys.length; k++) {
       var arr = lv[keys[k]] || [];
@@ -155,7 +155,7 @@ var GameSim = (function () {
     return w;
   }
   function refreshDyn(lv, info) {
-    var keys = ['solids', 'spikes', 'portals', 'speeds', 'pads', 'orbs', 'slopes', 'coins', 'breakables', 'forceBlocks'];
+    var keys = ['solids', 'spikes', 'portals', 'speeds', 'pads', 'orbs', 'slopes', 'coins', 'breakables', 'forceBlocks', 'specialBlocks'];
     var base = lv.dynBase || {}, dyn = {}, k, i;
     for (k = 0; k < keys.length; k++) {
       var src = base[keys[k]] || [], arr = [];
@@ -169,10 +169,10 @@ var GameSim = (function () {
     }
     lv.dyn = dyn;
   }
-  var NO_DYN = { solids: [], spikes: [], portals: [], speeds: [], pads: [], orbs: [], slopes: [], coins: [], breakables: [], forceBlocks: [] };
+  var NO_DYN = { solids: [], spikes: [], portals: [], speeds: [], pads: [], orbs: [], slopes: [], coins: [], breakables: [], forceBlocks: [], specialBlocks: [] };
   // candidate lists are refilled into shared scratch arrays (collide and the spider search use them
   // only within the same call, so reuse is safe and avoids one allocation per list per substep)
-  var SC = { spikes: [], portals: [], speeds: [], pads: [], orbs: [], coins: [], slopes: [], solids: [], forceBlocks: [] };
+  var SC = { spikes: [], portals: [], speeds: [], pads: [], orbs: [], coins: [], slopes: [], solids: [], forceBlocks: [], specialBlocks: [] };
   function clr(arr) { arr.length = 0; return arr; }
   function gridInto(out, grid, a, b) {
     var c0 = Math.floor(a / 30), c1 = Math.floor(b / 30), c, arr, j, o;
@@ -238,6 +238,7 @@ var GameSim = (function () {
       portalFired: {}, tpIgnore: true,          // portals fire once per attempt; teleports ignored until clear (reference reset)
       ballOpp: false, ballNormal: 1, ballHitPad: false, tickN: 0, lastBluePad: -1e9,
       dashing: false, dashVy: 0, pendingVelocity: null, dirSign: 1,
+      safeHeadTicks: 0, flipHeadTicks: 0, jBlockTicks: 0,
       forceTicks: 0, forceAccumX: 0, forceAccumY: 0,
       half: C.HALF, inner: C.INNER, isMini: false,
       robotAccel: 0, robotTouchedPad: false,
@@ -491,7 +492,8 @@ var GameSim = (function () {
     var xPad = Math.max(4.5, p.half - 2.5);
     var startY = p.y, best = null, i, s;
     var D = lv.dyn || NO_DYN;
-    var aS = lv.g.ground.concat(cand(lv.g.solids, p.x - xPad, p.x + xPad), dynF(D.solids, p.x - xPad, p.x + xPad));
+    var aS = lv.g.ground.concat(cand(lv.g.solids, p.x - xPad, p.x + xPad), dynF(D.solids, p.x - xPad, p.x + xPad),
+      cand(lv.g.pads, p.x - xPad, p.x + xPad), dynF(D.pads, p.x - xPad, p.x + xPad));
     var aSp = cand(lv.g.spikes, p.x - xPad, p.x + xPad).concat(dynF(D.spikes, p.x - xPad, p.x + xPad));
     // Web Dashers removes the fly corridor while gameplay is sideways. In the
     // swapped physics frame these bounds would otherwise refer to world X.
@@ -669,6 +671,10 @@ var GameSim = (function () {
   }
 
   function updateRotation(p, sub, dt) {
+    if (p.dashing && !p.onGround && (p.mode === 'cube' || p.mode === 'spider' || p.mode === 'robot' || p.mode === 'swing')) {
+      p.rot += Math.PI * 4 * flipMod(p) * sub / 60;
+      return;
+    }
     if (p.mode === 'cube' || p.mode === 'spider') {
       if (p.rotActive) {
         p.rotTime += sub / 60;
@@ -683,7 +689,8 @@ var GameSim = (function () {
     } else if (p.mode === 'ball') {
       var rollDir = p.ballOpp ? -p.ballNormal : p.ballNormal;
       var airF = p.ballOpp ? 0.27 : 0.35;
-      if (p.ballHitPad) airF *= 1.25;
+      if (p.dashing) airF = 0.32 + Math.max(0.15, Math.min(1, Math.abs(p.dashVy || p.vy) / 12)) * 0.32;
+      else if (p.ballHitPad) airF *= 1.25;
       p.rot += dt / 15 * rollDir * (p.onGround ? 0.48 : airF);
     } else if (p.mode === 'swing') {
       p.rot = slerp2D(p.rot, Math.atan2(-p.vy, p.speed * C.D), Math.min(dt, 0.15 * dt));
@@ -992,6 +999,15 @@ var GameSim = (function () {
     var aCoins = dynInto(gridInto(clr(SC.coins), G.coins, L, R), D.coins, L, R);
     var aSlopes = dynInto(gridInto(clr(SC.slopes), G.slopes, L, R), D.slopes, L, R);
     var aForceBlocks = dynInto(gridInto(clr(SC.forceBlocks), G.forceBlocks, L, R), D.forceBlocks, L, R);
+    var aSpecialBlocks = dynInto(gridInto(clr(SC.specialBlocks), G.specialBlocks, L, R), D.specialBlocks, L, R);
+    for (i = 0; i < aSpecialBlocks.length; i++) {
+      var special = aSpecialBlocks[i];
+      if (!rotOverlap(special.cx, special.cy, special.w, special.h, special.rot || 0, p.x, p.y, H)) continue;
+      if (special.specialKind === 1829) { p.dashing = false; p.dashVy = 0; }
+      else if (special.specialKind === 1859) p.safeHeadTicks = 2;
+      else if (special.specialKind === 2866) p.flipHeadTicks = 2;
+      else if (special.specialKind === 1813) p.jBlockTicks = 2;
+    }
     // Force Blocks are hidden, non-solid colliders. Match the reference's per-collision
     // forceId de-duplication so adjacent blocks sharing an id do not multiply the impulse.
     var seenForceIds = {};
@@ -1253,6 +1269,7 @@ var GameSim = (function () {
         if (landed) p.y = s.y0 - H;
       }
       if (landed) {
+        if (p.jBlockTicks > 0 && !wasOnGround) { p.stopJumpUntilRelease = true; p.orbHoldUsed = true; }
         p.vy = 0; p.onGround = true; p.canJump = true; p.isJumping = false; p.rotActive = false;
         if (p.mode === 'ball') {
           if (!wasOnGround) p.rot = Math.round(p.rot / Math.PI) * Math.PI;
@@ -1260,6 +1277,14 @@ var GameSim = (function () {
           p.ballNormal = (p.flip ? -1 : 1) * (p.mirrored ? -1 : 1);
         }
       } else {
+        if ((p.safeHeadTicks > 0 || p.flipHeadTicks > 0) && p.mode !== 'ship' && p.mode !== 'ufo' && landX) {
+          var headHit = flip > 0 ? (p.vy > 0 && p.lastY + H <= s.y0 + 10 && T > s.y0) : (p.vy < 0 && p.lastY - H >= s.y1 - 10 && B < s.y1);
+          if (headHit) {
+            p.y = flip > 0 ? s.y0 - H : s.y1 + H; p.vy = 0;
+            if (p.flipHeadTicks > 0) { flipGravity(p, !p.flip, 1); p.vy = p.flip ? 2 : -2; if (p.jBlockTicks > 0) p.stopJumpUntilRelease = true; }
+            B = p.y - H; T = p.y + H; continue;
+          }
+        }
         if (!NOCLIP && overlaps(p.x - IN, p.x + IN, p.y - IN, p.y + IN, s)) {
           if (s.ref) out.breaks.push(s.ref);
           else { try { if (typeof window !== 'undefined') window.__killer = { k: 'solid', x0: s.x0, x1: s.x1, y0: s.y0, y1: s.y1 }; } catch (e) { } out.died = true; return; }
@@ -1356,12 +1381,16 @@ var GameSim = (function () {
     if (!lv.slopes) lv.slopes = [];
     if (!lv.coins) lv.coins = [];
     if (!lv.forceBlocks) lv.forceBlocks = [];
+    if (!lv.specialBlocks) lv.specialBlocks = [];
     if (!lv.checkpoints) lv.checkpoints = [];
     if (!lv.g) buildGrids(lv);
     var out = { died: false, portal: null, speed: null, teleportY: null, coins: [], breaks: [], checkpoint: null };
     var dt = sub * C.D;
     var stepInput = input;
     p.tickN++;
+    if (p.safeHeadTicks > 0) p.safeHeadTicks--;
+    if (p.flipHeadTicks > 0) p.flipHeadTicks--;
+    if (p.jBlockTicks > 0) p.jBlockTicks--;
     // a fresh press re-arms the orb hold buffer BEFORE the mode physics: the reference
     // sets queuedHold on the press and clears it again inside a jump / teleport / flip
     if (stepInput.pressed) p.orbHoldUsed = false;

@@ -318,8 +318,8 @@ var LevelModel = (function () {
   function transposeSim(lv) {
     var dyn = lv.dyn || null;
     if (lv._T && lv._TDyn === dyn) return lv._T;
-    var keys = ['solids', 'spikes', 'portals', 'speeds', 'pads', 'orbs', 'slopes', 'coins', 'forceBlocks'];
-    var T = { solids: [], spikes: [], portals: [], speeds: [], pads: [], orbs: [], slopes: [], coins: [], forceBlocks: [], triggers: lv.triggers || [], dyn: null, dynBase: {} };
+    var keys = ['solids', 'spikes', 'portals', 'speeds', 'pads', 'orbs', 'slopes', 'coins', 'forceBlocks', 'specialBlocks'];
+    var T = { solids: [], spikes: [], portals: [], speeds: [], pads: [], orbs: [], slopes: [], coins: [], forceBlocks: [], specialBlocks: [], triggers: lv.triggers || [], dyn: null, dynBase: {} };
     keys.forEach(function (k) {
       var sources = [];
       (lv[k] || []).forEach(function (o) { if (o !== GROUND && !o._aff) sources.push(o); });
@@ -349,14 +349,14 @@ var LevelModel = (function () {
     GameSim.buildGrids(T);
     // buildGrids renumbers the ids; put back the ids of the original records (latches and coin indices use them)
     keys.forEach(function (k) { T[k].forEach(function (t) { t._id = (t.orig || t)._id; }); });
-    T.dyn = { solids: [], spikes: [], portals: [], speeds: [], pads: [], orbs: [], slopes: [], coins: [], forceBlocks: [] };
+    T.dyn = { solids: [], spikes: [], portals: [], speeds: [], pads: [], orbs: [], slopes: [], coins: [], forceBlocks: [], specialBlocks: [] };
     lv._T = T; lv._TDyn = dyn;
     return T;
   }
   var CELL = 30;
   var PORTAL_ROWS = 3;                            // portals are 3 blocks tall
 
-  var DYN_KEYS = ['solids', 'spikes', 'portals', 'speeds', 'pads', 'orbs', 'slopes', 'coins', 'breakables', 'forceBlocks'];
+  var DYN_KEYS = ['solids', 'spikes', 'portals', 'speeds', 'pads', 'orbs', 'slopes', 'coins', 'breakables', 'forceBlocks', 'specialBlocks'];
   var KIND_MEMO = {};
   function kindOf(id) {
     var m = KIND_MEMO[id];
@@ -366,6 +366,7 @@ var LevelModel = (function () {
     return k;
   }
   function kindOfRaw(id) {
+    if (id === 1813 || id === 1829 || id === 1859 || id === 2866) return 'specialBlock';
     if (id === 2063) return 'checkpoint';
     if (FORCE_BLOCK[id]) return 'forceBlock';
     if (SLOPE[id]) return DECO_SLOPE[id] ? 'decor' : 'slope';
@@ -400,6 +401,7 @@ var LevelModel = (function () {
   }
   function footprintRaw(o, kind) {
     if (kind === 'fx') return { w: 0, h: 0 };
+    if (kind === 'specialBlock') return gridOf(o.id) || { w: 1, h: 1 };
     if (kind === 'forceBlock') return gridOf(o.id) || { w: 1, h: 1 };
     if (kind === 'slope') {
       var w = SLOPE[o.id].gw, h = SLOPE[o.id].gh;
@@ -523,7 +525,7 @@ var LevelModel = (function () {
   Level.prototype.clear = function () { this.objs = []; this.touch(); };
   Level.prototype.sim = function () {
     if (!this.dirty && this._sim) return this._sim;
-    var lv = { solids: [GROUND], spikes: [], portals: [], speeds: [], pads: [], orbs: [], slopes: [], coins: [], triggers: [], colourTriggers: [], breakables: [], forceBlocks: [], checkpoints: [] };
+    var lv = { solids: [GROUND], spikes: [], portals: [], speeds: [], pads: [], orbs: [], slopes: [], coins: [], triggers: [], colourTriggers: [], breakables: [], forceBlocks: [], specialBlocks: [], checkpoints: [] };
     var entries = [], exits = [], maxGx = 0;
     this.objs.forEach(function (o) {
       if (o.gx > maxGx) maxGx = o.gx;                 // the finish line counts every object, broken or not
@@ -548,7 +550,7 @@ var LevelModel = (function () {
       // grouped objects are routed to the dynamic list and placed each frame (see GameSim.refreshDyn)
       var L = lv;
       var grouped = !!(o.groups && o.groups.length);
-      var lens = grouped ? { solids: L.solids.length, spikes: L.spikes.length, portals: L.portals.length, speeds: L.speeds.length, pads: L.pads.length, orbs: L.orbs.length, slopes: L.slopes.length, coins: L.coins.length, breakables: L.breakables.length, forceBlocks: L.forceBlocks.length } : null;
+      var lens = grouped ? { solids: L.solids.length, spikes: L.spikes.length, portals: L.portals.length, speeds: L.speeds.length, pads: L.pads.length, orbs: L.orbs.length, slopes: L.slopes.length, coins: L.coins.length, breakables: L.breakables.length, forceBlocks: L.forceBlocks.length, specialBlocks: L.specialBlocks.length } : null;
       if (kind === 'solid' && BREAKABLE[o.id]) {
         lv.breakables.push({ x0: x0, x1: x1, y0: y0, y1: y1, ref: o });
       } else if (kind === 'solid') {
@@ -619,13 +621,27 @@ var LevelModel = (function () {
         // rows, e.g. Back On Track's y=2 ground pads
         var pdg = WD_GRIDS[o.id] || [CELL, 6];
         var pcx2 = x0 + fp.w * CELL / 2, pcy2 = y0 + fp.h * CELL / 2;
-        L.pads.push({ x0: pcx2 - pdg[0] / 2, x1: pcx2 + pdg[0] / 2, y0: pcy2 - pdg[1] / 2, y1: pcy2 + pdg[1] / 2, id: o.id });
+        var pw = pdg[0] * (o.sx || 1), ph = pdg[1] * (o.sy || 1);
+        var prad = (o.rot || 0) * Math.PI / 180;
+        var pex = (Math.abs(Math.cos(prad)) * pw + Math.abs(Math.sin(prad)) * ph) / 2;
+        var pey = (Math.abs(Math.sin(prad)) * pw + Math.abs(Math.cos(prad)) * ph) / 2;
+        if (!o.noTouch) L.pads.push({ x0: pcx2 - pex, x1: pcx2 + pex, y0: pcy2 - pey, y1: pcy2 + pey, id: o.id });
       } else if (kind === 'orb') {
         var og = WD_GRIDS[o.id] || [36, 36];
         L.orbs.push({ cx: x0 + fp.w * CELL / 2, cy: y0 + fp.h * CELL / 2, R: og[0] / 2, id: o.id, rot: o.rot || 0 });
       } else if (kind === 'coin') {
         var cg = WD_GRIDS[o.id] || [30, 30];
         L.coins.push({ cx: x0 + fp.w * CELL / 2, cy: y0 + fp.h * CELL / 2, R: cg[0] / 2, id: o.id });
+      } else if (kind === 'specialBlock') {
+        if (!o.noTouch) {
+          var bcx = (x0 + x1) / 2, bcy = (y0 + y1) / 2;
+          var bw = fp.w * CELL * (o.sx || 1), bh = fp.h * CELL * (o.sy || 1);
+          var br = (o.rot || 0) * Math.PI / 180;
+          var bex = (Math.abs(Math.cos(br)) * bw + Math.abs(Math.sin(br)) * bh) / 2;
+          var bey = (Math.abs(Math.sin(br)) * bw + Math.abs(Math.cos(br)) * bh) / 2;
+          L.specialBlocks.push({ id: o.id, specialKind: o.id, cx: bcx, cy: bcy, w: bw, h: bh, rot: o.rot || 0,
+            x0: bcx - bex, x1: bcx + bex, y0: bcy - bey, y1: bcy + bey });
+        }
       } else if (kind === 'forceBlock') {
         // Reference level.js: Force Blocks have a scaled, rotated rectangular collider,
         // are invisible at runtime, and are ignored when No Touch (k121) is enabled.
@@ -661,13 +677,13 @@ var LevelModel = (function () {
     });
     // ids for the dynamic records (kept apart from the static ids)
     var dynBase = {};
-    ['solids', 'spikes', 'portals', 'speeds', 'pads', 'orbs', 'slopes', 'coins', 'breakables', 'forceBlocks'].forEach(function (k) {
+    ['solids', 'spikes', 'portals', 'speeds', 'pads', 'orbs', 'slopes', 'coins', 'breakables', 'forceBlocks', 'specialBlocks'].forEach(function (k) {
       dynBase[k] = lv[k].filter(function (r) { return r.groups; });
       if (k === 'breakables') lv.breakables = lv.breakables.filter(function (r) { return !r.groups; });
     });
     lv.dynBase = dynBase;
     GameSim.buildGrids(lv);
-    lv.dyn = { solids: [], spikes: [], portals: [], speeds: [], pads: [], orbs: [], slopes: [], coins: [], breakables: [], forceBlocks: [] };
+    lv.dyn = { solids: [], spikes: [], portals: [], speeds: [], pads: [], orbs: [], slopes: [], coins: [], breakables: [], forceBlocks: [], specialBlocks: [] };
     GameSim.refreshDyn(lv, function () { return { dx: 0, dy: 0, hidden: false, alpha: 1 }; });
     lv.solidsCount = lv.solids.length;
     lv.endX = (maxGx + 3) * CELL;
