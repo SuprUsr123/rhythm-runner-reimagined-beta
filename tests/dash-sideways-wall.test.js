@@ -21,7 +21,7 @@ GameSim.setNoclip(false);
 for (let i = 0; i < 32; i++) {
   GameSim.step(p, 0.25, { hold: false, pressed: false }, sideways);
   assert.equal(p.dead, false, 'spider must remain alive while moving along the wall');
-  near(p.y, 2264.9995);
+  near(p.y, 2266.4995);
   assert.equal(p.onGround, true, 'wall contact must remain latched');
 }
 assert.ok(p.x < 200, 'spider travels downward along the wall');

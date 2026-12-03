@@ -54,7 +54,7 @@ const fixes = replay.frameFixes || [];
         player: { x: p.x, y: p.y, mode: p.mode, flip: p.flip }, killer: window.__killer,
         checkpoint: checkpoint, inputsUsed: next, recentPresses: trace.slice(-8) };
     }, { events: inputs, checkpoints: fixes, fps: replay.framerate, frameOffset: offset });
-    console.log('Input edges are replayed on 240 Hz physics substeps; trigger and camera updates remain at 60 Hz.');
+    console.log('Input edges are replayed on 240 Hz physics substeps; channel direction triggers also run at substeps; other triggers and camera updates remain at 60 Hz.');
     console.log(JSON.stringify(result, null, 2));
   } finally { await browser.close(); }
 })().catch(err => { console.error(err); process.exitCode = 1; });

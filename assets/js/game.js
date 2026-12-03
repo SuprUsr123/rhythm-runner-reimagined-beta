@@ -935,8 +935,7 @@
       fireTriggerAt(e.i);
     }
   }
-  function processTriggers() {
-    stepChannels();
+  function processSpawnQueue() {
     var list = LEVEL.sim().triggers, k, t, i, item;
     for (k = groupQueue.length - 1; k >= 0; k--) {
       item = groupQueue[k];
@@ -953,8 +952,13 @@
         }
       }
     }
+  }
+  function processTriggers() {
+    stepChannels();
+    processSpawnQueue();
     if (!p) return;
     var sweep = triggerSweep || { from: p.x, to: p.x, y: p.y, dir: p.dirSign || 1 };
+    var list = LEVEL.sim().triggers, i, t;
     for (i = 0; i < list.length; i++) {
       t = list[i];
       if (trigFired[i] || t.kind === 'event') continue;
@@ -973,6 +977,8 @@
         if (crossed) fireTriggerAt(i);
       }
     }
+    // A zero-delay spawn activated by touch or position takes effect this frame.
+    if (groupQueue.length) processSpawnQueue();
   }
 
   // ---- colour triggers (29 BG / 30 ground / 105-915 channel): recolour the level palette ----
@@ -1090,6 +1096,9 @@
     var subSize = timeWarp / substeps;
     var stepsExecuted = 0;
     for (var i = 0; i < substeps; i++) {
+      // Direction changes can be crossed between 60 Hz frames, especially while
+      // travelling vertically. Apply channel triggers before the next physics step.
+      if (i > 0) stepChannels();
       if (replaySteps) {
         var fromSlot = Math.ceil(i * replaySteps.length / substeps), toSlot = Math.ceil((i + 1) * replaySteps.length / substeps);
         for (var slot = fromSlot; slot < toSlot; slot++) {
@@ -2504,7 +2513,7 @@
 
   function drawPlayer(g, toS, s, pl, invert) {
     var c = toS(pl.x, pl.y);
-    var h = pl.half * s;
+    var h = (pl.isMini ? 9 : C.HALF) * s;
     var main = invert ? ICON_SEC : ICON_MAIN, sec = invert ? ICON_MAIN : ICON_SEC;
     var base = ICON_BASE[pl.mode] || ICON_BASE.cube;
     var over = ICON_OVER[pl.mode];

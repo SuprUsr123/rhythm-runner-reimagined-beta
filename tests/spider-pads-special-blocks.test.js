@@ -22,7 +22,7 @@ for (const x of [2395, 2405, 2410, 2415, 2420, 2430]) {
   GameSim.step(dashSpider,0.25,input,dash);
   assert.equal(dashSpider.dead,false,'Dash spider survives the teleport to the ball-portal pads');
   assert.ok(dashSpider.padIdx >= 0 && dashSpider.vy > 0,'Dash yellow pad activates after the teleport');
-  assert.ok(Math.abs(dashSpider.y-79)<1,'the pad is the closest landing surface');
+  assert.ok(Math.abs(dashSpider.y-77.5)<1,'the pad is the closest landing surface');
 }
 let hazardLevel=level('1,35,2,100,3,100;');
 hazardLevel.spikes.push({cx:100,cy:150,r:10});
@@ -31,6 +31,16 @@ let hazardSpider=GameSim.newPlayer(100,200,'spider');
 hazardSpider.flip=true;hazardSpider.canJump=true;
 GameSim.step(hazardSpider,0.25,input,hazardLevel);
 assert.equal(hazardSpider.dead,true,'a circular hazard on the teleport path still kills');
+let moving=level('1,1,2,115,3,225,57,7;');
+let rider=GameSim.newPlayer(115,196.5,'spider');rider.flip=true;rider.onGround=true;rider.canJump=true;
+GameSim.step(rider,0.25,{hold:false,pressed:false,platformer:true},moving);
+for(let frame=1;frame<=12;frame++) {
+  GameSim.refreshDyn(moving,()=>({dx:0,dy:frame,hidden:false}));
+  for(let i=0;i<4;i++) GameSim.step(rider,0.25,{hold:false,pressed:false,platformer:true},moving);
+  assert.equal(rider.onGround,true,'spider remains attached to its moving support');
+  assert.ok(Math.abs(rider.y-(196.5+frame))<0.001,'spider follows the moving surface');
+  assert.equal(rider.dead,false);
+}
 let skip = level('1,35,2,100,3,100,121,1;');
 assert.equal(skip.pads.length,0,'No Touch disables pad collision');
 let wall = level('1,35,2,100,3,100,6,90;');

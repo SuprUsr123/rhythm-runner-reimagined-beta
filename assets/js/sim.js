@@ -240,7 +240,7 @@ var GameSim = (function () {
       dashing: false, dashVy: 0, pendingVelocity: null, dirSign: 1,
       safeHeadTicks: 0, flipHeadTicks: 0, jBlockTicks: 0,
       forceTicks: 0, forceAccumX: 0, forceAccumY: 0,
-      half: C.HALF, inner: C.INNER, isMini: false,
+      half: mode === 'spider' ? 13.5 : C.HALF, inner: C.INNER, isMini: false,
       robotAccel: 0, robotTouchedPad: false,
       onCeiling: false,
       slopeRiding: false, slopeExitVel: null, slopeContactFrames: 0, slopeExitGrace: 0,
@@ -261,9 +261,9 @@ var GameSim = (function () {
     if (p.isMini === on) return;
     var old = p.half;
     p.isMini = on;
-    p.half = on ? 9 : C.HALF;
-    // The reference keeps the solid-side inner collision radius fixed when mini.
-    p.inner = C.INNER;
+    p.half = p.mode === 'spider' ? (on ? 8.1 : 13.5) : (on ? 9 : C.HALF);
+    // Web Dashers uses 30% of the current player size for deadly solid sides.
+    p.inner = on ? 2.7 : C.INNER;
     if (p.onGround) p.y += p.half - old;
     else if (p.onCeiling) p.y -= p.half - old;
   }
@@ -489,11 +489,12 @@ var GameSim = (function () {
   // with the fly bounds ceiling / floor as the fallback surface
   function spiderTeleport(p, lv, out) {
     var goingUp = !p.flip;
-    var xPad = Math.max(4.5, p.half - 2.5);
+    var xPad = Math.max(4.5, p.half - (p.mode === 'spider' ? (p.isMini ? 0.9 : 1) : 2.5));
+    var surfacePad = xPad + 0.1; // small subpixel tolerance at surface edges
     var startY = p.y, best = null, i, s;
     var D = lv.dyn || NO_DYN;
-    var aS = lv.g.ground.concat(cand(lv.g.solids, p.x - xPad, p.x + xPad), dynF(D.solids, p.x - xPad, p.x + xPad),
-      cand(lv.g.pads, p.x - xPad, p.x + xPad), dynF(D.pads, p.x - xPad, p.x + xPad));
+    var aS = lv.g.ground.concat(cand(lv.g.solids, p.x - surfacePad, p.x + surfacePad), dynF(D.solids, p.x - surfacePad, p.x + surfacePad),
+      cand(lv.g.pads, p.x - surfacePad, p.x + surfacePad), dynF(D.pads, p.x - surfacePad, p.x + surfacePad));
     var aSp = cand(lv.g.spikes, p.x - xPad, p.x + xPad).concat(dynF(D.spikes, p.x - xPad, p.x + xPad));
     // Web Dashers removes the fly corridor while gameplay is sideways. In the
     // swapped physics frame these bounds would otherwise refer to world X.
@@ -504,7 +505,7 @@ var GameSim = (function () {
     }
     for (i = 0; i < aS.length; i++) {
       s = aS[i];
-      if (!(p.x + xPad > s.x0 && p.x - xPad < s.x1)) continue;
+      if (!(p.x + surfacePad > s.x0 && p.x - surfacePad < s.x1)) continue;
       if (goingUp) {
         if (s.y0 > startY + 0.5 && (best === null || s.y0 < best)) best = s.y0;
       } else {
@@ -1268,7 +1269,9 @@ var GameSim = (function () {
       }
       // reference landing window: the player must overlap the block by >5 world units (2x)
       // on each covered edge, i.e. >2.5 here — a shallower corner clip is not a landing
-      var landX = p.x + H - 2.5 > s.x0 && p.x - H + 2.5 < s.x1;
+      var landingInset = p.mode === 'spider' ? (p.isMini ? 0.9 : 1) : 2.5;
+      var edgeTolerance = p.mode === 'spider' ? 0.1 : 0;
+      var landX = p.x + H - landingInset + edgeTolerance > s.x0 && p.x - H + landingInset - edgeTolerance < s.x1;
       var landed = false;
       // The reference uses a 10-unit inset for the landing test. A direction
       // change can begin slightly inside a wall before sideways gravity acts.
@@ -1283,6 +1286,7 @@ var GameSim = (function () {
       if (landed) {
         if (p.jBlockTicks > 0 && !wasOnGround && (input.hold || input.pressed)) { p.stopJumpUntilRelease = true; p.orbHoldUsed = true; }
         p.vy = 0; p.onGround = true; p.canJump = true; p.isJumping = false; p.rotActive = false;
+        if (p.mode === 'spider') p._spiderSupport = s.groups ? { id: s._id, surface: p.flip ? s.y0 : s.y1, flip: p.flip, sideways: !!p.sideways } : null;
         if (p.mode === 'ball') {
           if (!wasOnGround) p.rot = Math.round(p.rot / Math.PI) * Math.PI;
           p.ballOpp = false; p.ballHitPad = false;
@@ -1304,7 +1308,9 @@ var GameSim = (function () {
         // Reference: only flying modes snap to a ceiling/floor hit from the non-standing
         // side; cube/ball/robot/spider pass through and die when the inner box overlaps.
         if (!s.ref) {
-          var flySnap = p.mode === 'ship' || p.mode === 'ufo';
+          // Mini cubes can bump their head on an underside without treating the
+          // first outer-box contact as a deadly inner-box collision.
+          var flySnap = p.mode === 'ship' || p.mode === 'ufo' || (p.mode === 'cube' && p.isMini && landX);
           if (flip > 0 && p.vy > 0 && p.lastY + H <= s.y0 + C.EPS && T > s.y0) {
             if (flySnap) { p.y = s.y0 - H; p.vy = 0; p.onCeiling = true; }
           } else if (flip < 0 && p.vy < 0 && p.lastY - H >= s.y1 - C.EPS && B < s.y1) {
@@ -1384,6 +1390,24 @@ var GameSim = (function () {
     }
   }
 
+  // Keep a grounded spider attached to a group-moved surface between frames.
+  // Dynamic collider wrappers are rebuilt as triggers move them, so identify the
+  // supporting block by its stable collider id rather than by wrapper identity.
+  function carrySpiderSupport(p, lv) {
+    var support = p._spiderSupport;
+    if (!support || !p.onGround || p.mode !== 'spider' || support.flip !== p.flip || support.sideways !== !!p.sideways) return;
+    var a = cand(lv.g.solids, p.x - p.half, p.x + p.half).concat(dynF((lv.dyn || NO_DYN).solids, p.x - p.half, p.x + p.half));
+    for (var i = 0; i < a.length; i++) {
+      var s = a[i];
+      if (s._id !== support.id || !s.groups || p.x + p.half - 2.5 <= s.x0 || p.x - p.half + 2.5 >= s.x1) continue;
+      var surface = p.flip ? s.y0 : s.y1;
+      p.y += surface - support.surface;
+      support.surface = surface;
+      return;
+    }
+    p._spiderSupport = null;
+  }
+
   // One 240 Hz substep. sub = 0.25 frames.
   function stepInner(p, sub, input, lv) {
     if (!lv.portals) lv.portals = [];
@@ -1403,6 +1427,7 @@ var GameSim = (function () {
     if (p.safeHeadTicks > 0) p.safeHeadTicks--;
     if (p.flipHeadTicks > 0) p.flipHeadTicks--;
     if (p.jBlockTicks > 0) p.jBlockTicks--;
+    carrySpiderSupport(p, lv);
     // a fresh press re-arms the orb hold buffer BEFORE the mode physics: the reference
     // sets queuedHold on the press and clears it again inside a jump / teleport / flip
     if (stepInput.pressed) p.orbHoldUsed = false;
@@ -1541,6 +1566,7 @@ var GameSim = (function () {
     if (FLY_MODES[mode] !== undefined) setFlyBounds(p, portalY !== undefined ? portalY : p.y, FLY_MODES[mode]);
     else { p.flyFloor = null; p.flyCeil = null; }
     p.mode = mode;
+    p.half = mode === 'spider' ? (p.isMini ? 8.1 : 13.5) : (p.isMini ? 9 : C.HALF);
     p.isJumping = false;
     p.rotActive = false;
     p.gdAccel = false;
