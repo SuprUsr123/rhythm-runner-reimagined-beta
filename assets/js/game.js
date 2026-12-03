@@ -1250,12 +1250,7 @@
     tickTweens(timeWarp); tickCamera(timeWarp); stepShaders(timeWarp / 60);
     var lvNow = LEVEL.sim();
     if (dynDirty || lvNow !== lastDynLevel) {
-      var collisionGroupCache = Object.create(null);
-      GameSim.refreshDyn(lvNow, function (groups) {
-        var key = groups.join(',');
-        if (!collisionGroupCache[key]) collisionGroupCache[key] = groupInfo(groups);
-        return collisionGroupCache[key];
-      });
+      GameSim.refreshDyn(lvNow, groupInfo);
       lastDynLevel = lvNow;
       dynDirty = false;
     }

@@ -117,7 +117,7 @@ var GameSim = (function () {
   }
   function wrap(b, inf) {
     var w = {}, k;
-    for (k in b) if (k !== '_dynCache') w[k] = b[k];
+    for (k in b) w[k] = b[k];
     var dx = inf.dx || 0, dy = inf.dy || 0;
     var angle = inf.rotation || 0;
     var pivotOn = !!(angle && inf.centerGroup > 0 && inf.pivot);
@@ -154,32 +154,55 @@ var GameSim = (function () {
     w._s = 0;
     return w;
   }
-  function refreshDyn(lv, info) {
-    var keys = ['solids', 'spikes', 'portals', 'speeds', 'pads', 'orbs', 'slopes', 'coins', 'breakables', 'forceBlocks', 'specialBlocks'];
-    var base = lv.dynBase || {}, dyn = {}, anyChange = !lv.dyn, k, i;
-    for (k = 0; k < keys.length; k++) {
-      var src = base[keys[k]] || [], arr = [];
-      for (i = 0; i < src.length; i++) {
-        var b = src[i], inf = info(b.groups || []) || {};
-        var dx = inf.dx || 0, dy = inf.dy || 0, rotation = inf.rotation || 0;
-        var hidden = !!inf.hidden, center = inf.centerGroup || 0, pivot = inf.pivot;
-        var px = pivot ? pivot.x : null, py = pivot ? pivot.y : null, lock = !!inf.lockRotation;
-        var prev = b._dynCache;
-        if (!prev || prev.dx !== dx || prev.dy !== dy || prev.rotation !== rotation || prev.hidden !== hidden ||
-            prev.center !== center || prev.px !== px || prev.py !== py || prev.lock !== lock) {
-          var affected = !!(hidden || dx || dy || rotation), oldWrap = prev && prev.wrapped;
-          prev = b._dynCache = { dx: dx, dy: dy, rotation: rotation, hidden: hidden, center: center, px: px, py: py, lock: lock,
-            wrapped: affected && !hidden ? wrap(b, inf) : null };
-          if (!!b._aff !== affected || oldWrap !== prev.wrapped) anyChange = true;
-          b._aff = affected;
+  // A level rebuild replaces dynBase. Keep stable slots in source order so simultaneous
+  // collisions keep their priority even when different groups start or stop moving.
+  function indexColliderGroups(base) {
+    var groups = Object.create(null), batches = [], slots = {};
+    Object.keys(NO_DYN).forEach(function (kind) {
+      var records = base[kind] || [];
+      slots[kind] = new Array(records.length);
+      records.forEach(function (record, index) {
+        var ids = record.groups || [], key = ids.join(',');
+        var batch = groups[key];
+        if (!batch) {
+          batch = groups[key] = { ids: ids, members: [], previous: null };
+          batches.push(batch);
         }
-        if (prev.wrapped) arr.push(prev.wrapped);
+        batch.members.push({ record: record, kind: kind, index: index });
+      });
+    });
+    return { base: base, batches: batches, slots: slots };
+  }
+  function refreshDyn(lv, info) {
+    var base = lv.dynBase || NO_DYN, index = lv._colliderGroups;
+    if (!index || index.base !== base) index = lv._colliderGroups = indexColliderGroups(base);
+    var changed = null;
+    for (var i = 0; i < index.batches.length; i++) {
+      var batch = index.batches[i], inf = info(batch.ids) || {};
+      var dx = inf.dx || 0, dy = inf.dy || 0, rotation = inf.rotation || 0;
+      var hidden = !!inf.hidden, center = inf.centerGroup || 0, pivot = inf.pivot;
+      var px = pivot ? pivot.x : null, py = pivot ? pivot.y : null, lock = !!inf.lockRotation;
+      var prev = batch.previous;
+      if (prev && prev.dx === dx && prev.dy === dy && prev.rotation === rotation && prev.hidden === hidden &&
+          prev.center === center && prev.px === px && prev.py === py && prev.lock === lock) continue;
+      batch.previous = { dx: dx, dy: dy, rotation: rotation, hidden: hidden, center: center, px: px, py: py, lock: lock };
+      var affected = !!(hidden || dx || dy || rotation);
+      for (var j = 0; j < batch.members.length; j++) {
+        var member = batch.members[j], record = member.record, slots = index.slots[member.kind];
+        var wrapped = affected && !hidden ? wrap(record, inf) : null;
+        if (!!record._aff !== affected || slots[member.index] || wrapped) {
+          if (!changed) changed = {};
+          changed[member.kind] = true;
+        }
+        record._aff = affected;
+        slots[member.index] = wrapped;
       }
-      dyn[keys[k]] = arr;
     }
-    // Keep the same dynamic snapshot when no collider changed. Sideways physics can then
-    // reuse its transposed grid instead of rebuilding the entire level for visual tweens.
-    if (anyChange) lv.dyn = dyn;
+    if (changed || !lv.dyn) {
+      var dyn = Object.assign({}, lv.dyn || NO_DYN);
+      for (var kind in changed) dyn[kind] = index.slots[kind].filter(Boolean);
+      lv.dyn = dyn;
+    }
   }
   var NO_DYN = { solids: [], spikes: [], portals: [], speeds: [], pads: [], orbs: [], slopes: [], coins: [], breakables: [], forceBlocks: [], specialBlocks: [] };
   // candidate lists are refilled into shared scratch arrays (collide and the spider search use them
