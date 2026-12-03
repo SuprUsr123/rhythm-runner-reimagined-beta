@@ -1522,7 +1522,7 @@
   function releaseLevelAssets() {
     releaseImages(SHEET_IMGS); releaseImages(SHEET_IMG); releaseImages(TEX_IMG);
     SHEET_IMGS = []; SHEET_IMG = []; SHEET_OK = []; SHEET_FAIL = []; ATLAS_FAIL = [];
-    TEX_IMG = {}; TEX_OK = {}; MIRROR_CANVAS = {};
+    TEX_IMG = {}; TEX_OK = {};
     clearCanvasCache();
     SPRITE_GREY = {}; TINTED = {}; WHITE_INK = {};
     LIGHT_BG_CACHE = { key: null, val: null };
@@ -1555,24 +1555,6 @@
       im.src = assetUrl(DECOR_DATA.sheets[si]);
     }
     return SHEET_OK[si] ? SHEET_IMG[si] : null;
-  }
-  // reference _createMirroredBackgroundTexture: the image stacked on its own vertical flip
-  var MIRROR_CANVAS = {};
-  function bgMirrorCanvas(file) {
-    if (MIRROR_CANVAS[file] !== undefined) return MIRROR_CANVAS[file];
-    var im = texImage(file);
-    if (!TEX_OK[file] || !im.width) return null;
-    var c = document.createElement('canvas');
-    c.width = im.width; c.height = im.height * 2;
-    var t = c.getContext('2d');
-    t.drawImage(im, 0, 0);
-    t.save();
-    t.translate(0, im.height * 2);
-    t.scale(1, -1);
-    t.drawImage(im, 0, 0);
-    t.restore();
-    MIRROR_CANVAS[file] = c;
-    return c;
   }
   // vertically flipped copy of a texture (the reference ceiling tiles are the ground tiles setFlipY)
   function flippedCanvas(src) {
@@ -1646,6 +1628,34 @@
     g.fillStyle = pat;
     g.fillRect(x - a, y - b, w, h);
     g.restore();
+    return true;
+  }
+
+  // Repeat the tinted background in alternating upright and mirrored bands. This
+  // matches a vertically mirrored tile without allocating a double-height source
+  // canvas and a second double-height tinted canvas for every background colour.
+  function drawMirroredBackground(g, src, col, x, y, w, h, phaseX, phaseY) {
+    if (!src || !src.width || !src.height || !col || w <= 0 || h <= 0) return false;
+    var tile = tintedCanvas(src, col) || src;
+    var pat = tiledPattern(g, tile, 'repeat');
+    if (!pat) return false;
+    var offsetX = (phaseX !== undefined ? phaseX : x) % tile.width;
+    var offsetY = (phaseY !== undefined ? phaseY : y) % (tile.height * 2);
+    var first = Math.floor((y - offsetY) / tile.height);
+    var last = Math.ceil((y + h - offsetY) / tile.height);
+    for (var row = first; row < last; row++) {
+      var top = offsetY + row * tile.height;
+      var from = Math.max(y, top), to = Math.min(y + h, top + tile.height);
+      if (to <= from) continue;
+      var flipped = Math.abs(row % 2) === 1;
+      g.save();
+      g.beginPath(); g.rect(x, from, w, to - from); g.clip();
+      g.translate(offsetX, top + (flipped ? tile.height : 0));
+      if (flipped) g.scale(1, -1);
+      g.fillStyle = pat;
+      g.fillRect(x - offsetX, 0, w, tile.height);
+      g.restore();
+    }
     return true;
   }
 
@@ -3488,12 +3498,12 @@
   function renderPlayInner() {
     var drewTex = false;
     if (!MONO && LEVEL.bgId) {
-      var m = bgMirrorCanvas(bgFileOf(LEVEL));
-      if (m) {
+      var bgFile = bgFileOf(LEVEL), m = texImage(bgFile);
+      if (m && TEX_OK[bgFile]) {
         // reference _updateBackground: parallax 0.1x horizontally, 0.1x vertically, wrapped over the mirror pair.
         // Phaser tileSprite shows texture row (tilePosition + screenRow): the pattern anchor is the NEGATED tilePosition
         var tx = 0.1 * bgScrollPx, ty = (1024 - CH - REF_O) - 0.1 * playCamY;
-        drewTex = drawTintedTiled(ctx, m, bgColor(), 0, 0, CW, CH, -tx, -ty);
+        drewTex = drawMirroredBackground(ctx, m, bgColor(), 0, 0, CW, CH, -tx, -ty);
       }
     }
     if (!drewTex) { ctx.fillStyle = bgColor(); ctx.fillRect(0, 0, CW, CH); }
@@ -3766,8 +3776,8 @@
     // sprites would vanish on a plain white canvas)
     var bgDrawn = false;
     if (!MONO && LEVEL.bgId) {
-      var m = bgMirrorCanvas(bgFileOf(LEVEL));
-      if (m) bgDrawn = drawTintedTiled(ectx, m, bgColor(), 0, 0, CW, CH, 0, 0);
+      var bgFile = bgFileOf(LEVEL), m = texImage(bgFile);
+      if (m && TEX_OK[bgFile]) bgDrawn = drawMirroredBackground(ectx, m, bgColor(), 0, 0, CW, CH, 0, 0);
     }
     if (!bgDrawn) { ectx.fillStyle = '#fff'; ectx.fillRect(0, 0, CW, CH); }
     var s = 2 * zoom;
@@ -4120,7 +4130,7 @@
 
     // test hook for the headless harness
     window.RRDebug = {
-      advanceFrame: advanceFrame, resetRun: resetRun, clearAssets: clearAssetCaches,
+      advanceFrame: advanceFrame, resetRun: resetRun, clearAssets: clearAssetCaches, drawMirroredBackground: drawMirroredBackground,
       assetState: function () { return {
         atlases: Object.keys(SHEET_IMGS).map(function (i) { return SPRITE_SHEETS[i]; }),
         legacy: Object.keys(SHEET_IMG).map(function (i) { return DECOR_DATA.sheets[i]; }),
