@@ -117,7 +117,7 @@ var GameSim = (function () {
   }
   function wrap(b, inf) {
     var w = {}, k;
-    for (k in b) w[k] = b[k];
+    for (k in b) if (k !== '_dynCache') w[k] = b[k];
     var dx = inf.dx || 0, dy = inf.dy || 0;
     var angle = inf.rotation || 0;
     var pivotOn = !!(angle && inf.centerGroup > 0 && inf.pivot);
@@ -156,18 +156,30 @@ var GameSim = (function () {
   }
   function refreshDyn(lv, info) {
     var keys = ['solids', 'spikes', 'portals', 'speeds', 'pads', 'orbs', 'slopes', 'coins', 'breakables', 'forceBlocks', 'specialBlocks'];
-    var base = lv.dynBase || {}, dyn = {}, k, i;
+    var base = lv.dynBase || {}, dyn = {}, anyChange = !lv.dyn, k, i;
     for (k = 0; k < keys.length; k++) {
       var src = base[keys[k]] || [], arr = [];
       for (i = 0; i < src.length; i++) {
         var b = src[i], inf = info(b.groups || []) || {};
-        var changed = !!(inf.hidden || inf.dx || inf.dy || inf.rotation);
-        b._aff = changed;
-        if (changed && !inf.hidden) arr.push(wrap(b, inf));
+        var dx = inf.dx || 0, dy = inf.dy || 0, rotation = inf.rotation || 0;
+        var hidden = !!inf.hidden, center = inf.centerGroup || 0, pivot = inf.pivot;
+        var px = pivot ? pivot.x : null, py = pivot ? pivot.y : null, lock = !!inf.lockRotation;
+        var prev = b._dynCache;
+        if (!prev || prev.dx !== dx || prev.dy !== dy || prev.rotation !== rotation || prev.hidden !== hidden ||
+            prev.center !== center || prev.px !== px || prev.py !== py || prev.lock !== lock) {
+          var affected = !!(hidden || dx || dy || rotation), oldWrap = prev && prev.wrapped;
+          prev = b._dynCache = { dx: dx, dy: dy, rotation: rotation, hidden: hidden, center: center, px: px, py: py, lock: lock,
+            wrapped: affected && !hidden ? wrap(b, inf) : null };
+          if (!!b._aff !== affected || oldWrap !== prev.wrapped) anyChange = true;
+          b._aff = affected;
+        }
+        if (prev.wrapped) arr.push(prev.wrapped);
       }
       dyn[keys[k]] = arr;
     }
-    lv.dyn = dyn;
+    // Keep the same dynamic snapshot when no collider changed. Sideways physics can then
+    // reuse its transposed grid instead of rebuilding the entire level for visual tweens.
+    if (anyChange) lv.dyn = dyn;
   }
   var NO_DYN = { solids: [], spikes: [], portals: [], speeds: [], pads: [], orbs: [], slopes: [], coins: [], breakables: [], forceBlocks: [], specialBlocks: [] };
   // candidate lists are refilled into shared scratch arrays (collide and the spider search use them

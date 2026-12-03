@@ -976,21 +976,41 @@
       fireTriggerAt(e.i);
     }
   }
+  var spawnIndexLevel = null, spawnIndex = {}, spawnColourIndex = {};
+  function rebuildSpawnIndex(sim) {
+    spawnIndexLevel = sim; spawnIndex = {}; spawnColourIndex = {};
+    function index(list, target, skipEvents) {
+      for (var i = 0; i < list.length; i++) {
+        var t = list[i];
+        if (!t.p.spawn || (skipEvents && t.kind === 'event')) continue;
+        for (var g = 0; g < t.groups.length; g++) {
+          var id = t.groups[g];
+          if (t.groups.indexOf(id) !== g) continue;
+          (target[id] || (target[id] = [])).push(i);
+        }
+      }
+    }
+    index(sim.triggers, spawnIndex, true);
+    index(sim.colourTriggers || [], spawnColourIndex, false);
+  }
   function processSpawnQueue() {
-    var list = LEVEL.sim().triggers, k, t, i, item;
+    if (!groupQueue.length) return;
+    var sim = LEVEL.sim();
+    if (spawnIndexLevel !== sim) rebuildSpawnIndex(sim);
+    var list = sim.triggers, colours = sim.colourTriggers || [], k, i, idx, item, indices;
     for (k = groupQueue.length - 1; k >= 0; k--) {
       item = groupQueue[k];
       if (frameNo < item.at) continue;
       groupQueue.splice(k, 1);
-      for (i = 0; i < list.length; i++) {
-        if ((!trigFired[i] || list[i].p.multiTrigger) && list[i].kind !== 'event' && list[i].p.spawn && list[i].groups.indexOf(item.group) >= 0) fireTriggerAt(i);
+      indices = spawnIndex[item.group] || [];
+      for (i = 0; i < indices.length; i++) {
+        idx = indices[i];
+        if (!trigFired[idx] || list[idx].p.multiTrigger) fireTriggerAt(idx);
       }
-      var colours = LEVEL.sim().colourTriggers || [];
-      for (i = 0; i < colours.length; i++) {
-        if ((!colTrigFired[i] || colours[i].p.multiTrigger) && colours[i].p.spawn && colours[i].groups.indexOf(item.group) >= 0) {
-          colTrigFired[i] = true;
-          applyColourNow(colours[i]);
-        }
+      indices = spawnColourIndex[item.group] || [];
+      for (i = 0; i < indices.length; i++) {
+        idx = indices[i];
+        if (!colTrigFired[idx] || colours[idx].p.multiTrigger) { colTrigFired[idx] = true; applyColourNow(colours[idx]); }
       }
     }
   }
@@ -1026,11 +1046,11 @@
     var sweep = triggerSweep || { from: p.x, to: p.x, y: p.y, dir: p.dirSign || 1 };
     processTouchTriggers(sweep.to, sweep.y);
     var list = LEVEL.sim().triggers, i, t;
-    for (i = 0; i < list.length; i++) {
+    for (i = 0; !chLists && i < list.length; i++) {
       t = list[i];
       if (trigFired[i] || t.kind === 'event') continue;
       if (t.p.spawn) continue;
-      if (!t.p.touch && !chLists) {
+      if (!t.p.touch) {
         // A reverse sweep only fires triggers actually crossed since the previous frame.
         // Merely being to the right of the player after reversing must not fire every trigger.
         var crossed = sweep.dir < 0
@@ -1399,7 +1419,7 @@
       delete cc.map[old]; delete cc.sizes[old]; delete cc.uses[old]; cc.count--;
     }
   }
-  function clearCanvasCache() { canvasCache = { map: {}, bytes: 0, sizes: {}, uses: {}, count: 0, stamp: 0 }; }
+  function clearCanvasCache() { canvasCache = { map: {}, bytes: 0, sizes: {}, uses: {}, count: 0, stamp: 0 }; tiledPatternCaches = new WeakMap(); }
 
   // Drops every image and derived canvas that was built lazily (sprite atlases, ground/background
   // textures, tint and flip canvases, child caches) so the next frame re-requests them fresh.
@@ -1491,12 +1511,23 @@
   // fills exactly the screen rect [x, x+w] x [y, y+h]; the pattern phase defaults to the rect
   // origin but can be pinned separately (phaseX/phaseY) so a clipped fill keeps the same
   // alignment as the reference tileSprite's tilePosition
+  // Patterns are immutable for these cached source canvases. Keep them per context
+  // and source; weak keys let evicted tint canvases be reclaimed on small devices.
+  var tiledPatternCaches = new WeakMap();
+  function tiledPattern(g, src, repeat) {
+    var contexts = tiledPatternCaches.get(g);
+    if (!contexts) { contexts = new WeakMap(); tiledPatternCaches.set(g, contexts); }
+    var patterns = contexts.get(src);
+    if (!patterns) { patterns = {}; contexts.set(src, patterns); }
+    if (!patterns[repeat]) patterns[repeat] = g.createPattern(src, repeat);
+    return patterns[repeat];
+  }
   function drawTintedTiled(g, src, col, x, y, w, h, phaseX, phaseY) {
     if (!src || !col || w <= 0 || h <= 0) return false;
     // if the tinted copy can't be made (memory pressure), tile the plain texture so the ground never vanishes
     var t = tintedCanvas(src, col) || src;
-    var pat = g.createPattern(t, 'repeat');
-    if (!pat && t !== src) { t = src; pat = g.createPattern(src, 'repeat'); }
+    var pat = tiledPattern(g, t, 'repeat');
+    if (!pat && t !== src) { t = src; pat = tiledPattern(g, src, 'repeat'); }
     if (!pat) { g.fillStyle = col; g.fillRect(x, y, w, h); return true; }
     var a = (phaseX !== undefined ? phaseX : x) % t.width;
     var b = (phaseY !== undefined ? phaseY : y) % t.height;
@@ -1516,8 +1547,8 @@
   function drawTintedRow(g, src, col, x, y, w, phaseX, maxH) {
     if (!src || !col || w <= 0) return false;
     var t = tintedCanvas(src, col) || src;
-    var pat = g.createPattern(t, 'repeat-x');
-    if (!pat && t !== src) { t = src; pat = g.createPattern(src, 'repeat-x'); }
+    var pat = tiledPattern(g, t, 'repeat-x');
+    if (!pat && t !== src) { t = src; pat = tiledPattern(g, src, 'repeat-x'); }
     if (!pat) return false;
     var a = (phaseX !== undefined ? phaseX : x) % t.width;
     var hgt = Math.min(t.height, maxH === undefined ? t.height : maxH);
