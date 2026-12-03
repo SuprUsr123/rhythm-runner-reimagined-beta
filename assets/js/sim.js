@@ -1269,7 +1269,7 @@ var GameSim = (function () {
         if (landed) p.y = s.y0 - H;
       }
       if (landed) {
-        if (p.jBlockTicks > 0 && !wasOnGround) { p.stopJumpUntilRelease = true; p.orbHoldUsed = true; }
+        if (p.jBlockTicks > 0 && !wasOnGround && (input.hold || input.pressed)) { p.stopJumpUntilRelease = true; p.orbHoldUsed = true; }
         p.vy = 0; p.onGround = true; p.canJump = true; p.isJumping = false; p.rotActive = false;
         if (p.mode === 'ball') {
           if (!wasOnGround) p.rot = Math.round(p.rot / Math.PI) * Math.PI;
@@ -1281,7 +1281,7 @@ var GameSim = (function () {
           var headHit = flip > 0 ? (p.vy > 0 && p.lastY + H <= s.y0 + 10 && T > s.y0) : (p.vy < 0 && p.lastY - H >= s.y1 - 10 && B < s.y1);
           if (headHit) {
             p.y = flip > 0 ? s.y0 - H : s.y1 + H; p.vy = 0;
-            if (p.flipHeadTicks > 0) { flipGravity(p, !p.flip, 1); p.vy = p.flip ? 2 : -2; if (p.jBlockTicks > 0) p.stopJumpUntilRelease = true; }
+            if (p.flipHeadTicks > 0) { flipGravity(p, !p.flip, 1); p.vy = p.flip ? 2 : -2; if (p.jBlockTicks > 0 && (input.hold || input.pressed)) p.stopJumpUntilRelease = true; }
             B = p.y - H; T = p.y + H; continue;
           }
         }

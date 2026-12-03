@@ -32,7 +32,7 @@
 
   // ================= state =================
   var activeTab = 'levels';
-  var status = 'ready';           // 'ready' | 'play' | 'dead' | 'won'
+  var status = 'ready';           // 'ready' | 'play' | 'paused' | 'dead' | 'won'
   var frozen = false;             // test hook: pause the simulation, move the camera freely
   var attempts = 1;
   var p = null, p2 = null;        // p2 = dual-mode partner
@@ -174,6 +174,7 @@
 
   // A press while ready / dead / won starts or restarts WITHOUT jumping; only a press during a run jumps.
   function pressJump() {
+    if (status === 'paused') return;
     if (status === 'ready') { resetRun(); status = 'play'; dirty = true; return; }
     if (status === 'dead' || status === 'won') { attempts++; resetRun(); status = 'play'; dirty = true; return; }
     if (!holding) pressQueued = (pressQueued || 0) + 1;
@@ -181,6 +182,25 @@
     dirty = true;
   }
   function releaseJump() { holding = false; if (p) p.stopJumpUntilRelease = false; if (p2) p2.stopJumpUntilRelease = false; }
+  function togglePause() {
+    if (activeTab !== 'play') return;
+    if (status === 'play') { status = 'paused'; releaseJump(); pressQueued = false; }
+    else if (status === 'paused') status = 'play';
+    else return;
+    dirty = true; syncPauseButton();
+  }
+  var pauseButtonState = '';
+  function syncPauseButton() {
+    var button = document.getElementById('btn-pause');
+    if (!button) return;
+    var key = activeTab + ':' + status;
+    if (pauseButtonState === key) return;
+    pauseButtonState = key;
+    var paused = status === 'paused';
+    button.textContent = paused ? 'RESUME' : 'PAUSE';
+    button.disabled = activeTab !== 'play' || (status !== 'play' && !paused);
+    button.setAttribute('aria-pressed', paused ? 'true' : 'false');
+  }
 
   // ---- portals ----
   function copyState(src, dst) {
@@ -3204,6 +3224,7 @@
     }
     ctx.textAlign = 'center';
     if (status === 'ready') box([LEVEL_NAME, 'Press to start. Then hold to jump or fly.']);
+    else if (status === 'paused') box(['Paused', 'Press Resume to continue']);
     else if (status === 'dead') box(['Crashed!', 'Tap to retry']);
     else if (status === 'won') box(['Level complete!', 'Tap to play again']);
   }
@@ -3587,13 +3608,15 @@
     var dtms = Math.min(100, now - lastNow);
     lastNow = now;
     if (lastAnim === null) lastAnim = now;
-    ANIM_MS += now - lastAnim; lastAnim = now;
+    if (status !== 'paused') ANIM_MS += now - lastAnim;
+    lastAnim = now;
     acc += dtms;
     var frames = 0;
     try {
       while (acc >= FRAME_MS && frames < 4 && !frozen) { acc -= FRAME_MS; frames++; advanceFrame(); }
       if (activeTab === 'edit') { panEditor(frames > 0 ? frames : 0.5); renderEdit(); }
       else if (activeTab === 'play' && (dirty || status === 'play')) { renderPlay(); dirty = false; }
+      syncPauseButton();
     } catch (err) {
       // log each distinct failure once and keep the loop alive (the next frame re-renders)
       if (!loop._seen) loop._seen = {};
@@ -3609,6 +3632,7 @@
   document.onkeydown = function (e) {
     var k = e.keyCode;
     var mod = e.ctrlKey || e.metaKey;
+    if (activeTab === 'play' && (k === 27 || k === 80) && !mod) { e.preventDefault(); if (!e.repeat) togglePause(); return; }
     if (k === 32 && activeTab === 'play') { e.preventDefault(); if (!e.repeat) pressJump(); return; }
     if (activeTab === 'play' && LEVEL.platformer && (k === 37 || k === 65 || k === 39 || k === 68)) { e.preventDefault(); if (k === 37 || k === 65) leftHeld = true; else rightHeld = true; return; }
     if (activeTab === 'edit') {
@@ -3704,6 +3728,7 @@
     click('level-prev', function () { if (levelPage > 0) { levelPage--; renderLevelList(); } });
     click('level-next', function () { if ((levelPage + 1) * 6 < LEVELS.length) { levelPage++; renderLevelList(); } });
     click('btn-play', function () { resetRun(); status = 'ready'; dirty = true; });
+    click('btn-pause', togglePause);
     click('btn-level', function () { setTab('levels'); });
     click('btn-zoom-in', function () { zoom = Math.min(2.5, zoom * 1.15); dirty = true; });
     click('btn-zoom-out', function () { zoom = Math.max(0.4, zoom / 1.15); dirty = true; });

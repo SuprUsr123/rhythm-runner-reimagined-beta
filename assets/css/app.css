@@ -169,7 +169,7 @@ textarea {
 .window-content { padding: 8px; }
 #view-play, #view-levels, #view-edit { padding: 6px; }
 #view-play:before { display: none; }
-#view-play .row { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+#view-play .row { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
 #view-play .row button { margin: 0; }
 #hold { min-height: 48px; margin-top: 5px; }
 #settings-panel { margin-top: 7px; }
