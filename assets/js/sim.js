@@ -530,7 +530,7 @@ var GameSim = (function () {
         }
         if (p.x + xPad <= sx0 || p.x - xPad >= sx1) continue;
         if (sy1 < lo || sy0 > hi) continue;
-        if (!NOCLIP) { p.dead = true; out.died = true; try { if (typeof window !== 'undefined') window.__killer = { k: 'site' + 1 }; } catch (e) { } return; }
+        if (!NOCLIP) { p.dead = true; out.died = true; try { if (typeof window !== 'undefined') window.__killer = { k: 'spider-path', id: s.id, x0: sx0, x1: sx1, y0: sy0, y1: sy1, startY: startY, targetY: landY }; } catch (e) { } return; }
       }
       p.y = landY; p.lastY = landY;
       p.flip = goingUp;
