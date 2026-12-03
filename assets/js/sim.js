@@ -234,7 +234,7 @@ var GameSim = (function () {
       rotActive: false, rotStart: 0, rotTotal: 0, rotTime: 0,
       gdAccel: false,
       stopMoveUntilRelease: false, freeModeCamera: false,
-      portalIdx: -1, portalSet: null, speedIdx: -1, padIdx: -1, orbIdx: -1, orbHoldUsed: false, orbUsed: null,
+      portalIdx: -1, portalSet: null, speedIdx: -1, padIdx: -1, padUsed: {}, orbIdx: -1, orbHoldUsed: false, orbUsed: null,
       portalFired: {}, tpIgnore: true,          // portals fire once per attempt; teleports ignored until clear (reference reset)
       ballOpp: false, ballNormal: 1, ballHitPad: false, tickN: 0, lastBluePad: -1e9,
       dashing: false, dashVy: 0, pendingVelocity: null, dirSign: 1,
@@ -1105,12 +1105,18 @@ var GameSim = (function () {
 
     // pads (fire on contact, latched until left — reference fires regardless of direction)
     hit = -1;
-    for (i = 0; i < aPads.length; i++) if (overlaps(L, R, B, T, aPads[i])) { hit = i; break; }
+    for (i = 0; i < aPads.length; i++) if ((!p.padUsed || !p.padUsed[aPads[i]._id]) && overlaps(L, R, B, T, aPads[i])) { hit = i; break; }
     hid = hit >= 0 ? aPads[hit]._id : -1;
     if (hit >= 0 && hid !== p.padIdx) {
       p.padIdx = hid;
-      var pid = aPads[hit].id;
-      if (pid !== 67 || p.tickN - p.lastBluePad >= 5) { if (pid === 67) p.lastBluePad = p.tickN; p.boostedThisStep = true; applyPad(p, pid, lv, out); }
+      // Web Dashers activates each pad only once per attempt, even if the player
+      // leaves and later touches it again. Mark it used before the blue-pad cooldown.
+      if (!p.padUsed) p.padUsed = {};
+      if (!p.padUsed[hid]) {
+        p.padUsed[hid] = true;
+        var pid = aPads[hit].id;
+        if (pid !== 67 || p.tickN - p.lastBluePad >= 5) { if (pid === 67) p.lastBluePad = p.tickN; p.boostedThisStep = true; applyPad(p, pid, lv, out); }
+      }
     }
     else if (hit < 0) { p.padIdx = -1; }
 

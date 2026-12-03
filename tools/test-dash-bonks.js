@@ -35,13 +35,16 @@ const events = replay.inputs.filter(e => !e['2p'] && e.btn === 1);
       const p = RRDebug.getPlayer();
       RRDebug.setNoclip(true); p.x = 3674.5; p.y = 195; p.vy = 0;
       for (let i = 0; i < 80; i++) RRDebug.advanceFrame();
-      return { status, first, second, before, after: RRDebug.getItemCount(2), coinMove: RRDebug.groupInfo(555).dy };
+      const coinMove = RRDebug.groupInfo(555).dy;
+      p.x = 3919; p.y = 213; p.vy = 0; RRDebug.advanceFrame();
+      return { status, first, second, before, after: RRDebug.getItemCount(2), coinMove, coins: RRDebug.coinsGot() };
     }, { events, fps: replay.framerate });
     assert.equal(result.status, 'play', 'the macro reaches the end of the head-bounce section');
     assert.ok(result.first > 10 && result.second > 10, 'both blocks visibly bounce');
     assert.equal(result.before, 4);
     assert.equal(result.after, 5);
     assert.ok(Math.abs(result.coinMove - 180) < 0.001, 'fifth hit raises the coin');
+    assert.equal(result.coins['3919,33'], true, 'the moved coin can be collected at its new position');
     console.log('Dash head-bounce animation and fifth-hit coin trigger passed:', result);
   } finally { await browser.close(); }
 })().catch(err => { console.error(err); process.exitCode = 1; });

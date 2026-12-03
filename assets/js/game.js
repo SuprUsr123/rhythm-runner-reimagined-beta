@@ -499,7 +499,7 @@
     if (r.speed !== null) GS.setSpeed(pl, r.speed);
     if (r.checkpoint) activateCheckpoint(r.checkpoint, pl);
     for (var k = 0; k < r.coins.length; k++) {
-      var coinObj = lvStep.coins[r.coins[k]];
+      var coinObj = lv.coins[r.coins[k]];
       var ck = coinKey(coinObj.orig || coinObj);
       if (!coinsGot[ck]) { coinsGot[ck] = true; coinCount++; }
     }
@@ -2231,7 +2231,8 @@
       } else if (kind === 'coin') {
         var coinX = x0 + fp.w * CELL / 2, coinY = y0 + fp.h * CELL / 2;
         var cc = toS(coinX, coinY), rr = 11 * s;
-        var got = coinsGot[coinX + ',' + coinY];
+        // Collection is keyed to the original collider, not its current group transform.
+        var got = coinsGot[(o.gx * CELL + fp.w * CELL / 2) + ',' + (o.gy * CELL + fp.h * CELL / 2)];
         if (drawSpriteObj(g, toS, o, x0, y1, got ? 0.3 : 1, rotationExtra, pulseTint)) continue;   // real GD coin sprite
         g.fillStyle = got ? '#888' : '#fff';
         g.beginPath(); g.arc(cc.x, cc.y, rr, 0, Math.PI * 2); g.fill();
