@@ -15,6 +15,22 @@ GameSim.step(spider,0.25,input,pads);
 assert.ok(spider.y > 70 && spider.y < 100, 'spider teleports to the pad instead of falling through it');
 assert.equal(spider.flip,true);
 assert.ok(spider.padIdx >= 0 && spider.vy < 0, 'landing on the yellow pad activates its bounce');
+const dash = LevelModel.importText(fs.readFileSync(require.resolve('../assets/levels/dash.txt'), 'utf8').trim()).level.sim();
+for (const x of [2395, 2405, 2410, 2415, 2420, 2430]) {
+  let dashSpider = GameSim.newPlayer(x,195,'spider');
+  dashSpider.flip=true; dashSpider.canJump=true; dashSpider.onGround=true;
+  GameSim.step(dashSpider,0.25,input,dash);
+  assert.equal(dashSpider.dead,false,'Dash spider survives the teleport to the ball-portal pads');
+  assert.ok(dashSpider.padIdx >= 0 && dashSpider.vy > 0,'Dash yellow pad activates after the teleport');
+  assert.ok(Math.abs(dashSpider.y-79)<1,'the pad is the closest landing surface');
+}
+let hazardLevel=level('1,35,2,100,3,100;');
+hazardLevel.spikes.push({cx:100,cy:150,r:10});
+GameSim.buildGrids(hazardLevel);
+let hazardSpider=GameSim.newPlayer(100,200,'spider');
+hazardSpider.flip=true;hazardSpider.canJump=true;
+GameSim.step(hazardSpider,0.25,input,hazardLevel);
+assert.equal(hazardSpider.dead,true,'a circular hazard on the teleport path still kills');
 let skip = level('1,35,2,100,3,100,121,1;');
 assert.equal(skip.pads.length,0,'No Touch disables pad collision');
 let wall = level('1,35,2,100,3,100,6,90;');

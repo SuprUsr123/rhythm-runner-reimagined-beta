@@ -516,8 +516,20 @@ var GameSim = (function () {
       var lo = Math.min(startY, landY) - xPad, hi = Math.max(startY, landY) + xPad;
       for (i = 0; i < aSp.length; i++) {
         s = aSp[i];
-        if (p.x + xPad <= s.x0 || p.x - xPad >= s.x1) continue;
-        if (s.y1 < lo || s.y0 > hi) continue;
+        // Circular hazards do not have x0/y0 bounds. Match Web Dashers'
+        // search bounds for circles and rotated rectangular hitboxes.
+        var sx0 = s.x0, sx1 = s.x1, sy0 = s.y0, sy1 = s.y1;
+        if (s.r !== undefined) {
+          sx0 = s.cx - s.r; sx1 = s.cx + s.r;
+          sy0 = s.cy - s.r; sy1 = s.cy + s.r;
+        } else if (s.rot && s.cx !== undefined && s.w !== undefined && s.h !== undefined) {
+          var sr = s.rot * Math.PI / 180;
+          var ex = (Math.abs(Math.cos(sr)) * s.w + Math.abs(Math.sin(sr)) * s.h) / 2;
+          var ey = (Math.abs(Math.sin(sr)) * s.w + Math.abs(Math.cos(sr)) * s.h) / 2;
+          sx0 = s.cx - ex; sx1 = s.cx + ex; sy0 = s.cy - ey; sy1 = s.cy + ey;
+        }
+        if (p.x + xPad <= sx0 || p.x - xPad >= sx1) continue;
+        if (sy1 < lo || sy0 > hi) continue;
         if (!NOCLIP) { p.dead = true; out.died = true; try { if (typeof window !== 'undefined') window.__killer = { k: 'site' + 1 }; } catch (e) { } return; }
       }
       p.y = landY; p.lastY = landY;
