@@ -9,7 +9,7 @@ const { chromium } = require('playwright');
     await page.waitForFunction(() => window.RRDebug);
     const index = await page.evaluate(() => RRDebug.levels.findIndex(l => l.name.toLowerCase() === 'dash'));
     await page.evaluate(i => RRDebug.loadLevel(i), index);
-    await page.waitForFunction(i => !!RRDebug.levels[i].data, index);
+    await page.waitForFunction(i => !!RRDebug.levels[i].data && !RRDebug.isLoading(), index);
     const times = [];
     for (let run = 0; run < 8; run++) {
       times.push(await page.evaluate(() => {

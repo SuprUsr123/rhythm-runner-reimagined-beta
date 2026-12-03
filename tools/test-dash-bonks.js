@@ -13,7 +13,7 @@ const events = replay.inputs.filter(e => !e['2p'] && e.btn === 1);
     await page.waitForFunction(() => window.RRDebug);
     const index = await page.evaluate(() => RRDebug.levels.findIndex(l => l.name.toLowerCase() === 'dash'));
     await page.evaluate(i => RRDebug.loadLevel(i), index);
-    await page.waitForFunction(i => !!RRDebug.levels[i].data, index);
+    await page.waitForFunction(i => !!RRDebug.levels[i].data && !RRDebug.isLoading(), index);
     const result = await page.evaluate(({ events, fps }) => {
       RRDebug.setFrozen(true); RRDebug.setNoclip(false); RRDebug.startPlay(); RRDebug.pressJump(); RRDebug.releaseJump();
       let next = 0, frame = 0, first = 0, second = 0;

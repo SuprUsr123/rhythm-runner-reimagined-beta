@@ -4,11 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, shrink-to-fit=no">
 <title>Rhythm Runner Reimagined</title>
-<link rel="stylesheet" href="assets/css/app.css?v=3">
+<link rel="stylesheet" href="assets/css/app.css?v=4">
 </head>
 <body>
 <div id="wrap">
   <div class="title-bar"><div class="title-stripes"></div><span class="title-text">Rhythm Runner Reimagined</span></div>
+  <div id="asset-loader" class="asset-loader" role="dialog" aria-modal="true" aria-labelledby="asset-loader-title" aria-describedby="asset-loader-detail" hidden>
+    <div class="asset-loader-box">
+      <div id="asset-loader-title" class="asset-loader-title">DOWNLOADING ASSETS (0%/100%)</div>
+      <div id="asset-loader-detail" class="asset-loader-detail" aria-live="polite">Preparing the first section...</div>
+      <div id="asset-progress" class="asset-progress" role="progressbar" aria-label="Asset download progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="asset-progress-fill"></div></div>
+      <button id="asset-cancel" type="button">CANCEL</button>
+    </div>
+  </div>
   <div class="window-content">
   <div class="tabs">
     <button id="tab-play" class="tab" type="button">PLAY</button>
@@ -117,6 +125,6 @@
 <script src="assets/js/data/levels.js?v=5"></script>
 <script src="assets/js/data/decor.js?v=3"></script>
 <script src="assets/js/level-server.js?v=1"></script>
-<script src="assets/js/game.js?v=68"></script>
+<script src="assets/js/game.js?v=69"></script>
 </body>
 </html>

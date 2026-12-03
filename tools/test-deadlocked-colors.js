@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
     await page.waitForFunction(() => window.RRDebug);
     const index = await page.evaluate(() => RRDebug.levels.findIndex(l => l.name.toLowerCase() === 'deadlocked'));
     await page.evaluate(i => RRDebug.loadLevel(i), index);
-    await page.waitForFunction(i => !!RRDebug.levels[i].data, index);
+    await page.waitForFunction(i => !!RRDebug.levels[i].data && !RRDebug.isLoading(), index);
     const result = await page.evaluate(() => {
       RRDebug.setFrozen(true); RRDebug.startPlay();
       const initial = RRDebug.getChannelColor(35);

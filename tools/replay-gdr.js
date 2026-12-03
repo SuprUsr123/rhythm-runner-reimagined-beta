@@ -23,7 +23,7 @@ const fixes = replay.frameFixes || [];
     const index = await page.evaluate(name => RRDebug.levels.findIndex(l => l.name.toLowerCase() === name.toLowerCase()), (replay.level && replay.level.name) || 'Dash');
     if (index < 0) throw new Error('Recorded level is not in the bundled level list');
     await page.evaluate(i => RRDebug.loadLevel(i), index);
-    await page.waitForFunction(i => !!RRDebug.levels[i].data, index);
+    await page.waitForFunction(i => !!RRDebug.levels[i].data && !RRDebug.isLoading(), index);
     const result = await page.evaluate(({ events, checkpoints, fps, frameOffset }) => {
       RRDebug.setFrozen(true); RRDebug.setNoclip(false); RRDebug.startPlay(); RRDebug.pressJump(); RRDebug.releaseJump();
       window.__killer = null;

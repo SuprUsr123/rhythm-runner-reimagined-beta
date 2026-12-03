@@ -87,53 +87,145 @@
       LEVELS[k].data = null;
     }
   }
-  var levelFetchToken = 0;
-  function loadStreamedLevel(i) {
-    var L = LEVELS[i];
-    var token = ++levelFetchToken;
-    flash('Loading ' + L.name + '...');
-    fetch(L.stream, { cache: 'no-cache' }).then(function (r) {
+  var levelFetchToken = 0, loadingSession = null;
+  function showLoadProgress(session) {
+    if (loadingSession !== session) return;
+    var percent = session.total ? Math.floor(session.done * 100 / session.total) : 0;
+    document.getElementById('asset-loader-title').textContent = 'DOWNLOADING ASSETS (' + percent + '%/100%)';
+    document.getElementById('asset-loader-detail').textContent = session.total
+      ? 'Preparing ' + session.name + ': ' + session.done + ' of ' + session.total + ' files'
+      : 'Preparing ' + session.name + '...';
+    document.getElementById('asset-progress').setAttribute('aria-valuenow', String(percent));
+    document.getElementById('asset-progress-fill').style.width = percent + '%';
+  }
+  function stopLevelLoad(returnToMenu) {
+    var session = loadingSession;
+    if (!session) return;
+    loadingSession = null; levelFetchToken++;
+    if (session.controller) session.controller.abort();
+    session.cleanup.forEach(function (fn) { fn(); });
+    releaseLevelAssets();
+    document.getElementById('asset-loader').hidden = true;
+    if (returnToMenu) { var tab = session.returnTab || 'levels'; setTab(tab); flash('Loading cancelled.'); document.getElementById('tab-' + tab).focus(); }
+  }
+  function finishLevelLoad(session, level) {
+    if (loadingSession !== session) return;
+    session.cleanup.forEach(function (fn) { fn(); });
+    loadingSession = null;
+    document.getElementById('asset-loader').hidden = true;
+    LEVEL = level; LEVEL.platformer = false;
+    levelIdx = session.index; LEVEL_NAME = session.name;
+    levelIsDefault = false; levelSelected = true;
+    snapshotPalette(); markLevel(); attempts = 1; status = 'ready';
+    if (!session.keepEditor) { clearSelection(); undoStack = []; redoStack = []; }
+    dirty = true; setTab('play');
+    flash(session.failures ? 'Some artwork could not be downloaded; placeholders may be shown.' : '');
+  }
+  function prepareInitialAssets(session, level) {
+    if (loadingSession !== session) return;
+    releaseLevelAssets();
+    var tasks = [], seen = {};
+    function addSheet(si) {
+      if (si === undefined || !SPRITE_SHEETS[si] || seen['s' + si]) return;
+      seen['s' + si] = true; tasks.push({ sheet: si });
+    }
+    function addFrame(name) { var f = name && FRAMES[name]; if (f && f[3] && f[4] && !f[9]) addSheet(f[0]); }
+    function addTexture(name, optional) {
+      if (seen['t' + name]) return;
+      seen['t' + name] = true; tasks.push({ texture: name, optional: !!optional });
+    }
+    if (window.RR_TIER !== 'none') {
+      addTexture(bgFileOf(level)); addTexture(groundFileOf(level)); addTexture(ground2FileOf(level), true);
+      addFrame('floorLine_01_001.png'); addFrame(ICON_BASE.cube); addFrame(ICON_OVER.cube);
+      var ids = {};
+      for (var i = 0; i < level.objs.length; i++) {
+        var o = level.objs[i], x = o.gx * CELL;
+        if (x < -600 || x > 1200 || o.hidden || ids[o.id]) continue;
+        var kind = kindFast(o);
+        if (kind === 'trigger' || kind === 'fx' || kind === 'forceBlock') continue;
+        ids[o.id] = true;
+        var sheets = objectAssetSheets(o.id);
+        for (var j = 0; j < sheets.length; j++) addSheet(sheets[j]);
+        if (o.id === 747) { var exitSheets = objectAssetSheets(749); for (var e = 0; e < exitSheets.length; e++) addSheet(exitSheets[e]); }
+      }
+    }
+    session.total = tasks.length; session.done = 0; session.failures = 0;
+    if (!tasks.length) { finishLevelLoad(session, level); return; }
+    showLoadProgress(session);
+    var next = 0, running = 0;
+    function startMore() {
+      if (loadingSession !== session) return;
+      if (session.done === session.total) { finishLevelLoad(session, level); return; }
+      while (running < 4 && next < tasks.length) {
+        (function (task) {
+          running++;
+          var im;
+          if (task.texture) im = texImage(task.texture);
+          else { sheetImage(task.sheet); im = SHEET_IMGS[task.sheet]; }
+          var settled = false;
+          function remove() { if (im) { im.removeEventListener('load', loaded); im.removeEventListener('error', failed); } }
+          function settle(ok) {
+            if (settled) return; settled = true; remove();
+            if (loadingSession !== session) return;
+            running--; session.done++;
+            if (!ok && !task.optional) session.failures++;
+            showLoadProgress(session); setTimeout(startMore, 0);
+          }
+          function loaded() { settle(true); }
+          function failed() { settle(false); }
+          session.cleanup.push(remove);
+          if (!im) { settle(false); return; }
+          im.addEventListener('load', loaded); im.addEventListener('error', failed);
+          if (im.complete) settle(im.naturalWidth > 0);
+        })(tasks[next++]);
+      }
+    }
+    startMore();
+  }
+  function loadLevel(i) {
+    stopLevelLoad(false);
+    var L = LEVELS[i], session = { index: i, name: L.name, token: ++levelFetchToken, cleanup: [], total: 0, done: 0, failures: 0, controller: null, returnTab: activeTab === 'edit' ? 'edit' : 'levels' };
+    loadingSession = session;
+    document.getElementById('asset-loader').hidden = false;
+    showLoadProgress(session);
+    document.getElementById('asset-cancel').focus();
+    function parse(text) {
+      if (loadingSession !== session) return;
+      // Yield before parsing so the cancel control and initial progress can paint.
+      setTimeout(function () {
+        if (loadingSession !== session) return;
+        try {
+          var res = LevelModel.importText(text, { convertDeco: false });
+          if (loadingSession !== session) return;
+          unloadStreamedLevels(i);
+          prepareInitialAssets(session, res.level);
+        } catch (e) {
+          if (loadingSession !== session) return;
+          stopLevelLoad(true); flash('Could not load ' + L.name + ': ' + e.message);
+        }
+      }, 0);
+    }
+    if (L.data) { parse(L.data); return; }
+    session.controller = new AbortController();
+    fetch(L.stream, { cache: 'no-cache', signal: session.controller.signal }).then(function (r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.text();
     }).then(function (txt) {
-      L.data = txt;
-      if (token !== levelFetchToken) return;      // a newer selection superseded this fetch
-      unloadStreamedLevels(i);
-      loadLevel(i);
-      dirty = true;
-    }).catch(function () {
-      if (token !== levelFetchToken) return;
-      flash('Could not load ' + L.name + '. Serve the game over http (not file://).');
+      if (loadingSession !== session) return;
+      L.data = txt; parse(txt);
+    }).catch(function (e) {
+      if (loadingSession !== session) return;
+      stopLevelLoad(true); flash('Could not load ' + L.name + ': ' + e.message);
     });
   }
-
-  function loadLevel(i) {
-    var L0 = LEVELS[i];
-    if (!L0.data && L0.stream) { loadStreamedLevel(i); return; }
-    levelFetchToken++;
-    levelIdx = i;
-    var L = LEVELS[i];
-    try {
-      var res = LevelModel.importText(L.data, { convertDeco: false });
-      releaseLevelAssets();
-      LEVEL = res.level;
-      LEVEL.platformer = false;
-      levelIsDefault = false;
-      levelSelected = true;
-      flash('');
-    } catch (e) {
-      flash('Could not load ' + L.name + ': ' + e.message);
-      return;
-    }
-    LEVEL_NAME = L.name;
-    snapshotPalette();
-    markLevel();
-    attempts = 1;
-    status = 'ready';
-    clearSelection(); undoStack = []; redoStack = [];
-    dirty = true;
-    // setTab('play') initializes the run; do not build all trigger state twice.
-    setTab('play');
+  function prepareCurrentPlay() {
+    if (!levelSelected) { setTab('levels'); return; }
+    stopLevelLoad(false);
+    var level = LEVEL, session = { index: levelIdx, name: LEVEL_NAME, token: ++levelFetchToken, cleanup: [], total: 0, done: 0, failures: 0, controller: null, returnTab: activeTab === 'edit' ? 'edit' : 'levels', keepEditor: true };
+    loadingSession = session;
+    document.getElementById('asset-loader').hidden = false;
+    showLoadProgress(session); document.getElementById('asset-cancel').focus();
+    setTimeout(function () { if (loadingSession === session) prepareInitialAssets(session, level); }, 0);
   }
   function renderLevelList() {
     var box = document.getElementById('level-list');
@@ -175,7 +267,7 @@
 
   // A press while ready / dead / won starts or restarts WITHOUT jumping; only a press during a run jumps.
   function pressJump() {
-    if (status === 'paused') return;
+    if (loadingSession || status === 'paused') return;
     if (status === 'ready') { resetRun(); status = 'play'; dirty = true; return; }
     if (status === 'dead' || status === 'won') { attempts++; resetRun(); status = 'play'; dirty = true; return; }
     if (!holding) pressQueued = (pressQueued || 0) + 1;
@@ -3837,8 +3929,9 @@
     acc += dtms;
     var frames = 0;
     try {
-      while (acc >= FRAME_MS && frames < 4 && !frozen) { acc -= FRAME_MS; frames++; advanceFrame(); }
-      if (activeTab === 'edit') { panEditor(frames > 0 ? frames : 0.5); renderEdit(); }
+      while (acc >= FRAME_MS && frames < 4 && !frozen && !loadingSession) { acc -= FRAME_MS; frames++; advanceFrame(); }
+      if (loadingSession) { acc = 0; }
+      else if (activeTab === 'edit') { panEditor(frames > 0 ? frames : 0.5); renderEdit(); }
       else if (activeTab === 'play' && (dirty || status === 'play')) { renderPlay(); dirty = false; }
       syncPauseButton();
     } catch (err) {
@@ -3855,6 +3948,11 @@
   var KEY_PAN = { 37: 'left', 65: 'left', 39: 'right', 68: 'right', 38: 'up', 87: 'up', 40: 'down', 83: 'down' };
   document.onkeydown = function (e) {
     var k = e.keyCode;
+    if (loadingSession) {
+      if (k === 27) { e.preventDefault(); stopLevelLoad(true); }
+      else if (k === 9) { e.preventDefault(); document.getElementById('asset-cancel').focus(); }
+      return;
+    }
     var mod = e.ctrlKey || e.metaKey;
     var tag = e.target && e.target.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
@@ -3948,10 +4046,11 @@
     bind('pan-up', function () { panBtn.up = true; }, function () { panBtn.up = false; });
     bind('pan-down', function () { panBtn.down = true; }, function () { panBtn.down = false; });
 
-    click('tab-play', function () { setTab('play'); });
-    click('tab-edit', function () { levelFetchToken++; setTab('edit'); });
-    click('open-editor', function () { levelFetchToken++; setTab('edit'); });
-    click('tab-levels', function () { levelFetchToken++; setTab('levels'); });
+    click('tab-play', function () { if (activeTab === 'play') setTab('play'); else prepareCurrentPlay(); });
+    click('asset-cancel', function () { stopLevelLoad(true); });
+    click('tab-edit', function () { stopLevelLoad(false); levelFetchToken++; setTab('edit'); });
+    click('open-editor', function () { stopLevelLoad(false); levelFetchToken++; setTab('edit'); });
+    click('tab-levels', function () { stopLevelLoad(false); levelFetchToken++; setTab('levels'); });
     click('level-prev', function () { if (levelPage > 0) { levelPage--; renderLevelList(); } });
     click('level-next', function () { if ((levelPage + 1) * 6 < LEVELS.length) { levelPage++; renderLevelList(); } });
     click('btn-play', function () { resetRun(); status = 'ready'; dirty = true; });
@@ -3959,7 +4058,7 @@
     click('btn-level', function () { setTab('levels'); });
     click('btn-zoom-in', function () { zoom = Math.min(2.5, zoom * 1.15); dirty = true; });
     click('btn-zoom-out', function () { zoom = Math.max(0.4, zoom / 1.15); dirty = true; });
-    click('btn-test', function () { levelSelected = true; LEVEL.platformer = false; setTab('play'); });
+    click('btn-test', function () { levelSelected = true; LEVEL.platformer = false; prepareCurrentPlay(); });
     click('btn-import', function () { doImport(io.value); });
     click('btn-export-code', function () { ioSetText(LevelModel.serialize(LEVEL)); flash('Level code. Copy it to save.'); });
     click('btn-export-z', function () { ioSetText(LevelModel.exportLevelString(LEVEL)); flash('Compressed level string. Paste it into Import later.'); });
@@ -4028,7 +4127,7 @@
         textures: Object.keys(TEX_IMG)
       }; },
       startPlay: function () { resetRun(); status = 'ready'; }, pressJump: pressJump, releaseJump: releaseJump,
-      getStatus: function () { return status; }, getPlayer: function () { return p; }, getPlayer2: function () { return p2; },
+      isLoading: function () { return !!loadingSession; }, getLevelIndex: function () { return levelIdx; }, getStatus: function () { return status; }, getPlayer: function () { return p; }, getPlayer2: function () { return p2; },
       groupInfo: function (g) { return groupInfo([g]); }, getGroupState: function () { return groupState; },
       getItemCount: function (id) { return itemCounts[id] || 0; }, getChannelColor: channelColor,
       getVisibleCount: function () { return visibleObjs(p ? camWorldX + camOffX : 0).length; },
