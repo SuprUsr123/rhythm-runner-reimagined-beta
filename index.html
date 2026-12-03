@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, shrink-to-fit=no">
 <title>Rhythm Runner Reimagined</title>
-<link rel="stylesheet" href="assets/css/app.css?v=2">
+<link rel="stylesheet" href="assets/css/app.css?v=3">
 </head>
 <body>
 <div id="wrap">
@@ -39,6 +39,7 @@
   </div>
 
   <div id="view-levels">
+    <button id="open-editor" type="button">OPEN LEVEL EDITOR</button>
     <div id="level-list"></div>
     <div class="level-pagination"><button id="level-prev" type="button">PREVIOUS</button><span id="level-page" aria-live="polite"></span><button id="level-next" type="button">NEXT</button></div>
   </div>
@@ -53,20 +54,36 @@
       <button id="btn-test" type="button">TEST PLAY</button>
     </div>
     <div id="tools" class="row"></div>
+    <div class="tool-pagination"><button id="tools-prev" type="button">PREVIOUS TOOLS</button><span id="tools-page" aria-live="polite"></span><button id="tools-next" type="button">NEXT TOOLS</button></div>
     <div class="row">
+      <button id="btn-copy" type="button">COPY</button>
+      <button id="btn-paste" type="button">PASTE</button>
+      <button id="btn-delete" type="button">DELETE</button>
+      <button id="btn-undo" type="button">UNDO</button>
+      <button id="btn-redo" type="button">REDO</button>
+      <button id="btn-clear" type="button">CLEAR LEVEL</button>
+    </div>
+    <details id="editor-transform"><summary>TRANSFORM SELECTION</summary>
+      <div class="editor-file-actions">
+        <button id="btn-rotate" type="button">ROTATE 90</button>
+        <button id="btn-flip-x" type="button">FLIP X</button>
+        <button id="btn-flip-y" type="button">FLIP Y</button>
+      </div>
+    </details>
+    <details id="editor-files"><summary>IMPORT / EXPORT</summary>
+    <div class="row editor-file-actions">
       <button id="btn-import" type="button">IMPORT</button>
       <button id="btn-export-code" type="button">EXPORT CODE</button>
       <button id="btn-export-z" type="button">EXPORT COMPRESSED</button>
       <button id="btn-export-gmd" type="button">EXPORT .GMD</button>
-      <button id="btn-undo" type="button">UNDO</button>
-      <button id="btn-redo" type="button">REDO</button>
-      <button id="btn-clear" type="button">CLEAR</button>
+      <button id="btn-submit-level" type="button">SEND TO SERVER</button>
       <button id="btn-reset" type="button">RESTORE LEVEL</button>
     </div>
     <div class="row"><input id="gmd-file" type="file" accept=".gmd,.txt"></div>
     <div class="row"><label class="note"><input id="deco-convert" type="checkbox"> Turn solid decorations into blocks on import</label></div>
     <textarea id="io" placeholder="Paste a level string, a .gmd file's text, or level code here, then press IMPORT. Exports appear here too."></textarea>
     <p class="note">Import accepts GD .gmd files (open them in a text editor and paste, or choose the file above), compressed level strings, and the level code shown by EXPORT CODE. Unsupported GD objects are skipped and listed.</p>
+    </details>
   </div>
   </div>
 </div>
@@ -99,6 +116,7 @@
 <script src="assets/js/level-model.js?v=20"></script>
 <script src="assets/js/data/levels.js?v=5"></script>
 <script src="assets/js/data/decor.js?v=3"></script>
-<script src="assets/js/game.js?v=59"></script>
+<script src="assets/js/level-server.js?v=1"></script>
+<script src="assets/js/game.js?v=60"></script>
 </body>
 </html>

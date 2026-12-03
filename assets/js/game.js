@@ -171,6 +171,13 @@
   function markTool() {
     for (var k = 0; k < toolBtns.length; k++) toolBtns[k].className = 'tool' + (k === toolIndex ? ' selected' : '');
   }
+  var toolPage = 0, toolPageSize = 8;
+  function showToolPage() {
+    for (var k = 0; k < toolBtns.length; k++) toolBtns[k].style.display = k >= toolPage * toolPageSize && k < (toolPage + 1) * toolPageSize ? '' : 'none';
+    document.getElementById('tools-page').textContent = (toolPage + 1) + ' / ' + Math.ceil(toolBtns.length / toolPageSize);
+    document.getElementById('tools-prev').disabled = toolPage === 0;
+    document.getElementById('tools-next').disabled = (toolPage + 1) * toolPageSize >= toolBtns.length;
+  }
 
   // A press while ready / dead / won starts or restarts WITHOUT jumping; only a press during a run jumps.
   function pressJump() {
@@ -3346,12 +3353,26 @@
     dirty = true;
     flash('Deleted.');
   }
+  function transformSelection(action) {
+    if (!selection.length) { flash('Select objects first.'); return; }
+    beginStroke();
+    selection.forEach(function (o) {
+      if (action === 'rotate') {
+        var before = LevelModel.footprint(o);
+        o.rot = ((o.rot || 0) + 90) % 360;
+        var after = LevelModel.footprint(o);
+        o.gx += (before.w - after.w) / 2; o.gy += (before.h - after.h) / 2;
+      } else if (action === 'x') o.flipX = !o.flipX;
+      else o.flipY = !o.flipY;
+    });
+    LEVEL.touch(); endStroke(); levelIsDefault = false; dirty = true;
+  }
   function copySelection() {
     if (!selection.length) { flash('Select objects first (Select tool, drag a box).'); return; }
     var minX = Infinity, minY = Infinity;
     selection.forEach(function (o) { minX = Math.min(minX, o.gx); minY = Math.min(minY, o.gy); });
     clipboard = selection.map(function (o) {
-      return { id: o.id, dx: o.gx - minX, dy: o.gy - minY, flipX: o.flipX, flipY: o.flipY };
+      return { object: JSON.parse(JSON.stringify(o)), dx: o.gx - minX, dy: o.gy - minY };
     });
     flash('Copied ' + clipboard.length + ' object(s). Ctrl+V pastes at the cursor.');
   }
@@ -3360,11 +3381,11 @@
     beginStroke();
     clearSelection();
     clipboard.forEach(function (c) {
-      var x = gx + c.dx, y = gy + c.dy;
-      if (LEVEL.place(c.id, x, y, c.flipX, c.flipY)) {
-        selection.push(LEVEL.objs[LEVEL.objs.length - 1]);
-      }
+      var copy = JSON.parse(JSON.stringify(c.object));
+      copy.gx = gx + c.dx; copy.gy = gy + c.dy; delete copy.broken;
+      LEVEL.objs.push(copy); selection.push(copy);
     });
+    LEVEL.touch();
     endStroke();
     levelIsDefault = false;
     dirty = true;
@@ -3632,6 +3653,8 @@
   document.onkeydown = function (e) {
     var k = e.keyCode;
     var mod = e.ctrlKey || e.metaKey;
+    var tag = e.target && e.target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if (activeTab === 'play' && (k === 27 || k === 80) && !mod) { e.preventDefault(); if (!e.repeat) togglePause(); return; }
     if (k === 32 && activeTab === 'play') { e.preventDefault(); if (!e.repeat) pressJump(); return; }
     if (activeTab === 'play' && LEVEL.platformer && (k === 37 || k === 65 || k === 39 || k === 68)) { e.preventDefault(); if (k === 37 || k === 65) leftHeld = true; else rightHeld = true; return; }
@@ -3724,6 +3747,7 @@
 
     click('tab-play', function () { setTab('play'); });
     click('tab-edit', function () { levelFetchToken++; setTab('edit'); });
+    click('open-editor', function () { levelFetchToken++; setTab('edit'); });
     click('tab-levels', function () { levelFetchToken++; setTab('levels'); });
     click('level-prev', function () { if (levelPage > 0) { levelPage--; renderLevelList(); } });
     click('level-next', function () { if ((levelPage + 1) * 6 < LEVELS.length) { levelPage++; renderLevelList(); } });
@@ -3737,6 +3761,19 @@
     click('btn-export-code', function () { ioSetText(LevelModel.serialize(LEVEL)); flash('Level code. Copy it to save.'); });
     click('btn-export-z', function () { ioSetText(LevelModel.exportLevelString(LEVEL)); flash('Compressed level string. Paste it into Import later.'); });
     click('btn-export-gmd', function () { ioSetText(LevelModel.exportGmd(LEVEL, LEVEL_NAME)); flash('.gmd text. Save it as a .gmd file, or paste it back into Import.'); });
+    click('btn-submit-level', function () {
+      var code = LevelModel.exportLevelString(LEVEL);
+      ioSetText(code);
+      LevelServer.submit({ name: LEVEL_NAME, data: code }).then(function (result) { flash(result.message); }).catch(function () { flash('Server submission failed. Your level code is ready to copy below.'); });
+    });
+    click('btn-copy', copySelection);
+    click('btn-paste', function () { pasteAt(cursor ? cursor.gx : Math.floor(editCam.x / CELL), cursor ? cursor.gy : Math.floor(editCam.y / CELL)); });
+    click('btn-delete', deleteSelection);
+    click('btn-rotate', function () { transformSelection('rotate'); });
+    click('btn-flip-x', function () { transformSelection('x'); });
+    click('btn-flip-y', function () { transformSelection('y'); });
+    click('tools-prev', function () { if (toolPage > 0) { toolPage--; showToolPage(); } });
+    click('tools-next', function () { if ((toolPage + 1) * toolPageSize < TOOLS.length) { toolPage++; showToolPage(); } });
     click('btn-undo', undo);
     click('btn-redo', redo);
     click('btn-clear', function () { beginStroke(); LEVEL.clear(); clearSelection(); endStroke(); levelIsDefault = false; dirty = true; flash('Cleared.'); });
@@ -3777,6 +3814,7 @@
       toolBtns.push(b);
     });
     markTool();
+    showToolPage();
 
     // test hook for the headless harness
     window.RRDebug = {
