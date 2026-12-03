@@ -6,17 +6,10 @@
   var REF_O = 180;                  // reference camera anchor offset
   var FRAME_MS = 1000 / 60;
   var LEVELS = [];
-  // decorations: frame atlas and the two game sprite sheets (embedded data URIs)
+  // Legacy decoration sheets are only needed for frames missing from the current atlas.
   var DECOR_ATLAS = DECOR_DATA.atlas;
-  var SHEET_IMG = [], SHEET_OK = [];
-  if (typeof Image !== 'undefined' && window.RR_TIER !== 'none') {
-    DECOR_DATA.sheets.forEach(function (src, si) {
-      var im = new Image();
-      im.onload = function () { SHEET_OK[si] = true; dirty = true; };
-      im.src = src;
-      SHEET_IMG[si] = im;
-    });
-  }
+  var SHEET_IMG = [], SHEET_OK = [], SHEET_FAIL = [];
+  var assetNextFrame = 0, assetObjectPlans = {};
   // official levels are streamed: the level string lives in assets/levels/<key>.txt and is fetched when the level
   // is chosen, then dropped again when it is no longer near the current level (see unloadStreamedLevels)
   OFFICIAL.forEach(function (o) { LEVELS.push({ group: 'OFFICIAL', name: o.name, builtin: false, data: null, stream: o.stream, creator: o.creator, stars: o.stars, coins: o.coins }); });
@@ -122,6 +115,7 @@
     var L = LEVELS[i];
     try {
       var res = LevelModel.importText(L.data, { convertDeco: false });
+      releaseLevelAssets();
       LEVEL = res.level;
       LEVEL.platformer = false;
       levelIsDefault = false;
@@ -135,10 +129,10 @@
     snapshotPalette();
     markLevel();
     attempts = 1;
-    resetRun();
     status = 'ready';
     clearSelection(); undoStack = []; redoStack = [];
     dirty = true;
+    // setTab('play') initializes the run; do not build all trigger state twice.
     setTab('play');
   }
   function renderLevelList() {
@@ -1220,6 +1214,7 @@
       fallSpeedLowActive = lowFall;
     }
     updatePlayCamera(false, timeWarp);
+    prefetchAheadAssets();
     stepVisualAnims(FRAME_MS / 1000 * timeWarp);
     dirty = true;
     return stepsExecuted;
@@ -1423,31 +1418,51 @@
 
   // Drops every image and derived canvas that was built lazily (sprite atlases, ground/background
   // textures, tint and flip canvases, child caches) so the next frame re-requests them fresh.
-  function clearAssetCaches() {
-    ASSET_EPOCH++;
-    SHEET_IMGS = []; SHEET_OK = [];
-    TEX_IMG = {}; TEX_OK = {};
-    MIRROR_CANVAS = {};
+  function releaseImages(images) {
+    Object.keys(images).forEach(function (key) {
+      var im = images[key];
+      if (!im) return;
+      im.onload = null; im.onerror = null;
+      // Cancel only unfinished requests. Completed images can use the HTTP cache next time.
+      if (!im.complete) im.removeAttribute('src');
+    });
+  }
+  function releaseLevelAssets() {
+    releaseImages(SHEET_IMGS); releaseImages(SHEET_IMG); releaseImages(TEX_IMG);
+    SHEET_IMGS = []; SHEET_IMG = []; SHEET_OK = []; SHEET_FAIL = []; ATLAS_FAIL = [];
+    TEX_IMG = {}; TEX_OK = {}; MIRROR_CANVAS = {};
     clearCanvasCache();
-    SPRITE_GREY = {}; TINTED = {};
-    clearCanvasCache();
-    WHITE_INK = {};
+    SPRITE_GREY = {}; TINTED = {}; WHITE_INK = {};
     LIGHT_BG_CACHE = { key: null, val: null };
     CHILD_ORDER_CACHE = {}; LEGACY_CHILD_CACHE = {};
+    assetNextFrame = 0;
     dirty = true;
+  }
+  function clearAssetCaches() {
+    ASSET_EPOCH++;
+    releaseLevelAssets();
     return ASSET_EPOCH;
   }
   function texImage(file) {
-    if (window.RR_TIER === 'none') { TEX_IMG[file] = null; return null; }
+    if (window.RR_TIER === 'none') return null;
     if (TEX_IMG[file] !== undefined) return TEX_IMG[file];
     var im = new Image();
-    if (typeof Image !== 'undefined') {
-      im.onload = function () { TEX_OK[file] = true; dirty = true; };
-      im.onerror = function () { TEX_OK[file] = false; };
-      im.src = assetUrl('assets/sprites/tex/' + file);
-    }
     TEX_IMG[file] = im;
+    im.onload = function () { if (TEX_IMG[file] === im) { TEX_OK[file] = true; dirty = true; } };
+    im.onerror = function () { if (TEX_IMG[file] === im) TEX_OK[file] = false; };
+    im.src = assetUrl('assets/sprites/tex/' + file);
     return im;
+  }
+  function decorSheetImage(si) {
+    if (window.RR_TIER === 'none' || !DECOR_DATA.sheets[si] || SHEET_FAIL[si]) return null;
+    if (!SHEET_IMG[si]) {
+      var im = new Image();
+      SHEET_IMG[si] = im;
+      im.onload = function () { if (SHEET_IMG[si] === im) { SHEET_OK[si] = true; dirty = true; } };
+      im.onerror = function () { if (SHEET_IMG[si] === im) { SHEET_FAIL[si] = true; dirty = true; } };
+      im.src = assetUrl(DECOR_DATA.sheets[si]);
+    }
+    return SHEET_OK[si] ? SHEET_IMG[si] : null;
   }
   // reference _createMirroredBackgroundTexture: the image stacked on its own vertical flip
   var MIRROR_CANVAS = {};
@@ -1635,24 +1650,22 @@
 
   // ---- atlas sprites (ZainojdafMod / Web Dashers art). Sheets load once; frames are cut from them ----
   var SPRITE_UNIT = 0.5;                     // world units per atlas pixel (the hd atlases used here)
-  var SHEET_IMGS = [];
+  var SHEET_IMGS = [], ATLAS_FAIL = [];
   // bumped by clearAssetCaches(): images requested after a clear get a ?r= query so the browser's
   // HTTP cache can't hand back the old atlas. Normal loading (epoch 0) uses the plain paths.
   var ASSET_EPOCH = 0;
   function assetUrl(path) { return ASSET_EPOCH ? path + '?r=' + ASSET_EPOCH : path; }
   function sheetImage(si) {
-    if (window.RR_TIER === 'none' || !SPRITE_SHEETS[si]) return null; // no assets: callers use their shape fallback
+    if (window.RR_TIER === 'none' || !SPRITE_SHEETS[si] || ATLAS_FAIL[si]) return null;
     if (!SHEET_IMGS[si]) {
       var im = new Image();
-      im.onload = function () { dirty = true; clearCanvasCache(); };  // drop tint canvases made before this atlas was ready
-      // data URIs keep the canvas untainted on file:// (same-origin), which getImageData needs
+      SHEET_IMGS[si] = im;
+      im.onload = function () { if (SHEET_IMGS[si] === im) dirty = true; };
+      im.onerror = function () { if (SHEET_IMGS[si] === im) { ATLAS_FAIL[si] = true; dirty = true; } };
       if (typeof SPRITE_SHEET_DATA !== 'undefined' && SPRITE_SHEET_DATA[si]) {
         im.src = SPRITE_SHEET_DATA[si];
-        SPRITE_SHEET_DATA[si] = null;        // the Image owns its src copy now; free the string
-      } else {
-        im.src = assetUrl(SPRITE_SHEETS[si]);
-      }
-      SHEET_IMGS[si] = im;
+        SPRITE_SHEET_DATA[si] = null;
+      } else im.src = assetUrl(SPRITE_SHEETS[si]);
     }
     return SHEET_IMGS[si].complete && SHEET_IMGS[si].naturalWidth > 0 ? SHEET_IMGS[si] : null;
   }
@@ -2060,6 +2073,10 @@
   // one decoration sprite: the sheet frame placed by its trimmed box (sheet px = 2x level units)
   function drawDecor(g, toS, o, x0, y0, rotationExtra, pulseTint) {
     var A = DECOR_ATLAS[o.id];
+    var primary = FRAMES[frameForObject(o)];
+    // Do not download the large legacy fallback just because a primary atlas is still loading.
+    var primaryPending = primary && primary[3] && primary[4] && !primary[9] && !ATLAS_FAIL[primary[0]];
+    if (A && !primaryPending) decorSheetImage(A[0]);
     if (!A || !SHEET_OK[A[0]]) {
       var q1 = toS(x0, y0 + 30), q2 = toS(x0 + 30, y0);
       g.strokeStyle = '#000'; g.lineWidth = 1;
@@ -2446,6 +2463,53 @@
     // Reusing this array avoids a fresh slice/allocation on every animation frame.
     sortByRenderKey(VISIBLE_BUFFER);
     return VISIBLE_BUFFER;
+  }
+  // Preload a small number of atlases for objects just ahead, using the level's
+  // existing spatial index. The current view still requests missing art immediately.
+  function objectAssetSheets(id) {
+    if (assetObjectPlans[id]) return assetObjectPlans[id];
+    var result = [], seen = {}, meta = objectMeta(id), kids = OBJ_CHILDREN[id] || [];
+    function add(name) {
+      var f = name && FRAMES[name];
+      if (f && f[3] && f[4] && !f[9] && SPRITE_SHEETS[f[0]] && !seen[f[0]]) { seen[f[0]] = true; result.push(f[0]); }
+    }
+    function addRelated(name) {
+      add(name);
+      if (name) { add(name.replace('_front_', '_back_')); add(name.replace('_001.png', '_glow_001.png')); }
+    }
+    addRelated(frameOf(id));
+    var variants = (meta.animFrames || []).concat(meta.randomFrames || []);
+    for (var i = 0; i < variants.length; i++) addRelated(variants[i]);
+    for (var j = 0; j < kids.length; j++) { addRelated(kids[j][0]); add(kids[j][10]); }
+    if (typeof GLOW_OF === 'object') add(GLOW_OF[id]);
+    var beast = BEAST_KEYS[id] && SKELETON_DATA[BEAST_KEYS[id]];
+    if (beast) Object.keys(beast.frames).forEach(function (key) {
+      var parts = beast.frames[key];
+      for (var k = 0; k < parts.length; k++) add(parts[k][1]);
+    });
+    return (assetObjectPlans[id] = result);
+  }
+  function prefetchAheadAssets() {
+    if (window.RR_TIER === 'none' || activeTab !== 'play' || !p || frameNo < assetNextFrame) return;
+    assetNextFrame = frameNo + 30;
+    ensureRenderIndexes();
+    var center = camWorldX + camOffX, forward = p.dirSign < 0 ? -1 : 1;
+    var near = center + forward * 300, far = center + forward * 1200;
+    var lo = Math.min(near, far) / CELL, hi = Math.max(near, far) / CELL;
+    var pending = [], ids = {}, requests = 0;
+    appendGXRange(OBJ_STATIC_X, lo, hi, pending);
+    appendGXRange(OBJ_GROUPED_X, lo, hi, pending);
+    if (forward < 0) pending.reverse();
+    for (var i = 0; i < pending.length && requests < 2; i++) {
+      var o = pending[i], kind = kindFast(o);
+      if (ids[o.id] || o.hidden || kind === 'trigger' || kind === 'fx' || kind === 'forceBlock') continue;
+      ids[o.id] = true;
+      var sheets = objectAssetSheets(o.id);
+      for (var j = 0; j < sheets.length && requests < 2; j++) {
+        var si = sheets[j];
+        if (!SHEET_IMGS[si] && !ATLAS_FAIL[si]) { sheetImage(si); requests++; }
+      }
+    }
   }
   function allRenderOrder() {
     ensureRenderIndexes();
@@ -3710,6 +3774,7 @@
   function doImport(text) {
     try {
       var res = LevelModel.importText(text, { convertDeco: !!(document.getElementById('deco-convert') && document.getElementById('deco-convert').checked) });
+      releaseLevelAssets();
       LEVEL = res.level;
       LEVEL.platformer = false;
       levelSelected = true;
@@ -3957,6 +4022,11 @@
     // test hook for the headless harness
     window.RRDebug = {
       advanceFrame: advanceFrame, resetRun: resetRun, clearAssets: clearAssetCaches,
+      assetState: function () { return {
+        atlases: Object.keys(SHEET_IMGS).map(function (i) { return SPRITE_SHEETS[i]; }),
+        legacy: Object.keys(SHEET_IMG).map(function (i) { return DECOR_DATA.sheets[i]; }),
+        textures: Object.keys(TEX_IMG)
+      }; },
       startPlay: function () { resetRun(); status = 'ready'; }, pressJump: pressJump, releaseJump: releaseJump,
       getStatus: function () { return status; }, getPlayer: function () { return p; }, getPlayer2: function () { return p2; },
       groupInfo: function (g) { return groupInfo([g]); }, getGroupState: function () { return groupState; },
@@ -3965,7 +4035,7 @@
       camState: function () { return { zoom: camZoom, offX: camOffX, offY: camOffY, locked: camLocked, camX: camWorldX, camY: playCamY, angle: camAngle, edge: Object.assign({}, cameraEdges), freeMode: freeCameraMode, dirSign: playerNow() ? playerNow().dirSign : 1 }; },
       fxState: function () { return Object.assign({}, fx, { tweens: fxTweens.length }); },
       emitGameplayEvent: emitGameplayEvent, getCheckpoint: function () { return checkpointState ? Object.assign({}, checkpointState) : null; },
-      getLevel: function () { return LEVEL; }, setLevel: function (l) { LEVEL = l; LEVEL.platformer = false; levelSelected = true; levelIsDefault = false; snapshotPalette(); },
+      getLevel: function () { return LEVEL; }, setLevel: function (l) { releaseLevelAssets(); LEVEL = l; LEVEL.platformer = false; levelSelected = true; levelIsDefault = false; snapshotPalette(); },
       // test hook: read/park the play camera Y (screen px, reference _cameraY semantics)
       getCamY: function () { return playCamY; }, setCamY: function (v) { playCamY = v; dirty = true; },
       // test hook: mirror flip progress and fly band state (reference _mirrorP / _groundTargetValue)
