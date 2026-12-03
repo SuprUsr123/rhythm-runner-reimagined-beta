@@ -1053,7 +1053,8 @@
   function startColourTriggers() {
     colTrigFired = [];
     colourTweens = [];
-    CHANNEL_ALPHA = {};
+    CHANNEL_ALPHA = Object.assign({}, LEVEL.paletteOpacity || {});
+    CHANNEL_COPIES = Object.assign({}, LEVEL.paletteCopies || {});
     CHANNEL_BLEND = {};
     LIGHT_BG_CACHE.key = null;
     var list = LEVEL.sim().colourTriggers || [];
@@ -1063,6 +1064,7 @@
     var ch = t.p.channel;
     // reference triggerColor: the target is the copy-source channel (with its HSV adjustment)
     // when a copy channel is set; the opacity tweens separately and applies as sprite alpha
+    var fromColor = channelColor(ch);
     var target = { r: t.p.r, g: t.p.g, b: t.p.b };
     var copy = t.p.copy > 0 && t.p.copy !== ch ? t.p.copy : 0;
     if (copy) {
@@ -1070,6 +1072,8 @@
       var srcRgb = rgbParts(srcCol) || { r: 255, g: 255, b: 255 };
       target = applyChannelHsv(srcRgb, t.p.hsv || null);
     }
+    if (copy) CHANNEL_COPIES[ch] = { source: copy, hsv: t.p.hsv || null };
+    else delete CHANNEL_COPIES[ch];
     if (t.p.blending) CHANNEL_BLEND[ch] = true;      // reference setChannelBlending (sticky)
     // a new trigger on a channel supersedes (and stops) any tween still running there
     for (var i = colourTweens.length - 1; i >= 0; i--) if (colourTweens[i].ch === ch) colourTweens.splice(i, 1);
@@ -1080,7 +1084,7 @@
       return;
     }
     colourTweens.push({
-      ch: ch, from: parseRGB(LEVEL.palette[ch] || channelColor(ch) || 'rgb(255,255,255)'), to: target,
+      ch: ch, from: parseRGB(fromColor || 'rgb(255,255,255)'), to: target,
       t: 0, dur: frames(t.p.dur), copy: copy, hsv: t.p.hsv || null,
       opFrom: opFrom, opTo: opTo
     });
@@ -1244,6 +1248,7 @@
   // the player colour when the bg is dark, 1009 = ground copy, 1010 = black, 1011 = white.
   // Channels 1005-1007 (and any channel with blending on) render additive in the reference.
   var CHANNEL_BLEND = {};           // colour-trigger "blending" flag per channel (sticky)
+  var CHANNEL_COPIES = {};
   var CHANNEL_ALPHA = {};           // colour-trigger channel opacity (applied as sprite alpha)
   function rgbParts(str) {
     var m = /^rgb\((\d+),(\d+),(\d+)\)$/.exec(str || '');
@@ -1268,7 +1273,7 @@
     var c = val * sat, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = val - c, r = 0, g = 0, b = 0;
     if (h < 60) { r = c; g = x; } else if (h < 120) { r = x; g = c; } else if (h < 180) { g = c; b = x; }
     else if (h < 240) { g = x; b = c; } else if (h < 300) { r = x; b = c; } else { r = c; b = x; }
-    return { r: Math.trunc((r + m) * 255), g: Math.trunc((g + m) * 255), b: Math.trunc((b + m) * 255) };
+    return { r: Math.round((r + m) * 255), g: Math.round((g + m) * 255), b: Math.round((b + m) * 255) };
   }
   // reference applyChannelHsv: copy-channel HSV adjustments
   function applyChannelHsv(c, hsv) {
@@ -1311,9 +1316,18 @@
   }
   // resolve any channel to a css colour, reference ColorManager._getBaseColor order:
   // explicit palette value first, then the special channels, then white.
-  function channelColor(ch) {
+  function channelColor(ch, depth) {
     var pal = LEVEL.palette;
     if (MONO || !pal || !ch || ch < 0) return null;
+    depth = depth || 0;
+    var copy = CHANNEL_COPIES[ch], tweening = false;
+    if (copy && depth < 8) {
+      for (var ci = 0; ci < colourTweens.length; ci++) if (colourTweens[ci].ch === ch) { tweening = true; break; }
+      if (!tweening) {
+        var src = rgbParts(channelColor(copy.source, depth + 1)) || { r: 255, g: 255, b: 255 };
+        return rgbStr(applyChannelHsv(src, copy.hsv));
+      }
+    }
     if (pal[ch]) return pal[ch];
     if (ch === 1005) return ICON_MAIN;         // player primary (reference: mainColor)
     if (ch === 1006) return ICON_SEC;          // player secondary (reference: secondaryColor)
@@ -3915,7 +3929,7 @@
       startPlay: function () { resetRun(); status = 'ready'; }, pressJump: pressJump, releaseJump: releaseJump,
       getStatus: function () { return status; }, getPlayer: function () { return p; }, getPlayer2: function () { return p2; },
       groupInfo: function (g) { return groupInfo([g]); }, getGroupState: function () { return groupState; },
-      getItemCount: function (id) { return itemCounts[id] || 0; },
+      getItemCount: function (id) { return itemCounts[id] || 0; }, getChannelColor: channelColor,
       getVisibleCount: function () { return visibleObjs(p ? camWorldX + camOffX : 0).length; },
       camState: function () { return { zoom: camZoom, offX: camOffX, offY: camOffY, locked: camLocked, camX: camWorldX, camY: playCamY, angle: camAngle, edge: Object.assign({}, cameraEdges), freeMode: freeCameraMode, dirSign: playerNow() ? playerNow().dirSign : 1 }; },
       fxState: function () { return Object.assign({}, fx, { tweens: fxTweens.length }); },

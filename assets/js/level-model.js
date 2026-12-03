@@ -790,7 +790,11 @@ var LevelModel = (function () {
       var n = parseInt(channel, 10);
       if (n === 1000) legacy[29] = rgb;
       else if (n === 1001) legacy[30] = rgb;
-      entries.push('1_' + rgb[0] + '_2_' + rgb[1] + '_3_' + rgb[2] + '_4_0_6_' + n + '_7_1');
+      var cp = level.paletteCopies && level.paletteCopies[n], op = level.paletteOpacity && level.paletteOpacity[n];
+      var entry = '1_' + rgb[0] + '_2_' + rgb[1] + '_3_' + rgb[2] + '_4_0_6_' + n + '_7_' + (op === undefined ? 1 : op);
+      if (level.blendHeader && level.blendHeader[n]) entry += '_5_1';
+      if (cp && cp.source > 0) { var h = cp.hsv || { h: 0, s: 1, v: 1 }; entry += '_9_' + cp.source + '_10_' + [h.h, h.s, h.v, h.sAdd ? 1 : 0, h.vAdd ? 1 : 0].join('a'); }
+      entries.push(entry);
     });
     Object.keys(legacy).forEach(function (key) {
       var c = legacy[key];
@@ -817,7 +821,7 @@ var LevelModel = (function () {
     var parts = decoded.split(';'), objs = [], skipped = {}, n = 0, converted = 0;
     // colour channels from the header (kS29 = channel 1, kS30 = channel 2, ...), e.g. kS29,1_40_2_62_3_255
     var LEGACY_HEADER = { 29: 1000, 30: 1001, 31: 1002, 32: 1004, 33: 1, 34: 2, 35: 3, 36: 4, 37: 1003 };
-    var palette = {}, blendHeader = {}, pm, palRe = /kS(\d+),1_(\d+)_2_(\d+)_3_(\d+)/g;
+    var palette = {}, blendHeader = {}, paletteCopies = {}, paletteOpacity = {}, pm, palRe = /kS(\d+),1_(\d+)_2_(\d+)_3_(\d+)/g;
     while ((pm = palRe.exec(decoded)) !== null) {
       // kS29 = background (1000), kS30 = ground (1001), kS31..kS37 = 1002..1008 (1004 = default white)
       // Web Dashers' legacy header table: kS29 BG, kS30 G1, kS31 G2, kS32 default object colour, kS33..kS36 P1..P4, kS37 line
@@ -843,6 +847,14 @@ var LevelModel = (function () {
         chans[id] = [r, g, b];
         // reference _channelBlending: key 5 of a header colour entry makes the channel additive
         blendHeader[id] = f["5"] === "1";
+        var opacity = parseFloat(f['7']);
+        if (isFinite(opacity)) paletteOpacity[id] = Math.max(0, Math.min(1, opacity));
+        var source = parseInt(f['9'], 10) || 0;
+        if (source > 0 && source !== id) {
+          var hs = String(f['10'] || '0a1a1a0a0').split('a');
+          var hh = parseFloat(hs[0]), ss = parseFloat(hs[1]), vv = parseFloat(hs[2]);
+          paletteCopies[id] = { source: source, hsv: { h: isFinite(hh) ? hh : 0, s: isFinite(ss) ? ss : 1, v: isFinite(vv) ? vv : 1, sAdd: hs[3] === '1', vAdd: hs[4] === '1' } };
+        }
       });
       Object.keys(chans).forEach(function (cid) {
         palette[parseInt(cid, 10)] = 'rgb(' + chans[cid].join(',') + ')';
@@ -1084,6 +1096,7 @@ var LevelModel = (function () {
     var clean = new Level(objs);
     clean.palette = palette;
     clean.blendHeader = blendHeader;
+    clean.paletteCopies = paletteCopies; clean.paletteOpacity = paletteOpacity;
     clean.platformer = /(?:^|;)kA22,1(?:;|$)/.test(decoded);
     // background / ground texture selection (reference getBackgroundDisplayId / getGroundTextureId:
     // kA6/kA7 <= 1 mean texture 1) — consumed by the renderer's tiled bg / ground

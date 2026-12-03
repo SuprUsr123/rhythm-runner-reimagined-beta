@@ -1277,7 +1277,8 @@ var GameSim = (function () {
       // on each covered edge, i.e. >2.5 here — a shallower corner clip is not a landing
       var landingInset = p.mode === 'spider' ? (p.isMini ? 0.9 : 1) : 2.5;
       var edgeTolerance = p.mode === 'spider' ? 0.1 : 0;
-      var landX = p.x + H - landingInset + edgeTolerance > s.x0 && p.x - H + landingInset - edgeTolerance < s.x1;
+      var supportEdge = p._movingSupport && wasOnGround && p._movingSupport.id === s._id ? 0 : landingInset;
+      var landX = p.x + H - supportEdge + edgeTolerance > s.x0 && p.x - H + supportEdge - edgeTolerance < s.x1;
       var landed = false;
       // The reference uses a 10-unit inset for the landing test. A direction
       // change can begin slightly inside a wall before sideways gravity acts.
@@ -1292,7 +1293,7 @@ var GameSim = (function () {
       if (landed) {
         if (p.jBlockTicks > 0 && !wasOnGround && (input.hold || input.pressed)) { p.stopJumpUntilRelease = true; p.orbHoldUsed = true; }
         p.vy = 0; p.onGround = true; p.canJump = true; p.isJumping = false; p.rotActive = false;
-        if (p.mode === 'spider') p._spiderSupport = s.groups ? { id: s._id, surface: p.flip ? s.y0 : s.y1, flip: p.flip, sideways: !!p.sideways } : null;
+        p._movingSupport = s.groups ? { id: s._id, surface: p.flip ? s.y0 : s.y1, flip: p.flip, sideways: !!p.sideways } : null;
         if (p.mode === 'ball') {
           if (!wasOnGround) p.rot = Math.round(p.rot / Math.PI) * Math.PI;
           p.ballOpp = false; p.ballHitPad = false;
@@ -1396,22 +1397,22 @@ var GameSim = (function () {
     }
   }
 
-  // Keep a grounded spider attached to a group-moved surface between frames.
+  // Keep a grounded player attached to a group-moved surface between frames.
   // Dynamic collider wrappers are rebuilt as triggers move them, so identify the
   // supporting block by its stable collider id rather than by wrapper identity.
-  function carrySpiderSupport(p, lv) {
-    var support = p._spiderSupport;
-    if (!support || !p.onGround || p.mode !== 'spider' || support.flip !== p.flip || support.sideways !== !!p.sideways) return;
+  function carryMovingSupport(p, lv) {
+    var support = p._movingSupport;
+    if (!support || !p.onGround || support.flip !== p.flip || support.sideways !== !!p.sideways) return;
     var a = cand(lv.g.solids, p.x - p.half, p.x + p.half).concat(dynF((lv.dyn || NO_DYN).solids, p.x - p.half, p.x + p.half));
     for (var i = 0; i < a.length; i++) {
       var s = a[i];
-      if (s._id !== support.id || !s.groups || p.x + p.half - 2.5 <= s.x0 || p.x - p.half + 2.5 >= s.x1) continue;
+      if (s._id !== support.id || !s.groups || p.x + p.half <= s.x0 || p.x - p.half >= s.x1) continue;
       var surface = p.flip ? s.y0 : s.y1;
       p.y += surface - support.surface;
       support.surface = surface;
       return;
     }
-    p._spiderSupport = null;
+    p._movingSupport = null;
   }
 
   // One 240 Hz substep. sub = 0.25 frames.
@@ -1433,7 +1434,7 @@ var GameSim = (function () {
     if (p.safeHeadTicks > 0) p.safeHeadTicks--;
     if (p.flipHeadTicks > 0) p.flipHeadTicks--;
     if (p.jBlockTicks > 0) p.jBlockTicks--;
-    carrySpiderSupport(p, lv);
+    carryMovingSupport(p, lv);
     // a fresh press re-arms the orb hold buffer BEFORE the mode physics: the reference
     // sets queuedHold on the press and clears it again inside a jump / teleport / flip
     if (stepInput.pressed) p.orbHoldUsed = false;
