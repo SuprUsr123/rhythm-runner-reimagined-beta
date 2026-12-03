@@ -1056,7 +1056,8 @@
     tickColourTweens(timeWarp);
   }
 
-  function advanceFrame() {
+  // replaySteps is an optional debug-only list of input edges for each physics substep.
+  function advanceFrame(replaySteps) {
     if (status !== 'play') return;
     frameNo += timeWarp;
     if (p) {
@@ -1087,11 +1088,23 @@
     if (p2) p2.frameStartY = p2.y;
     var substeps = Math.max(1, Math.ceil(4 * timeWarp));
     var subSize = timeWarp / substeps;
+    var stepsExecuted = 0;
     for (var i = 0; i < substeps; i++) {
-      var pressed = pressQueued && i === 0;
+      if (replaySteps) {
+        var fromSlot = Math.ceil(i * replaySteps.length / substeps), toSlot = Math.ceil((i + 1) * replaySteps.length / substeps);
+        for (var slot = fromSlot; slot < toSlot; slot++) {
+          var edges = replaySteps[slot] || [];
+          for (var ri = 0; ri < edges.length; ri++) {
+            if (edges[ri]) pressJump(); else releaseJump();
+          }
+        }
+      }
+      var pressed = !!pressQueued && (!!replaySteps || i === 0);
       var hold = holding || pressed;
       var r1 = stepOne(p, subSize, lv, hold, pressed, end);
       var r2 = p2 ? stepOne(p2, subSize, lv, hold, pressed, end) : null;
+      stepsExecuted++;
+      if (replaySteps && pressed) pressQueued--;
       if (p.dead || (p2 && p2.dead)) {
         if (LEVEL.platformer && p.dead && checkpointState) { respawnAtCheckpoint(); break; }
         status = 'dead'; break;
@@ -1100,7 +1113,7 @@
     }
     p.frameDeltaY = p.y - p.frameStartY;
     if (p2) p2.frameDeltaY = p2.y - p2.frameStartY;
-    if (pressQueued) pressQueued--;
+    if (!replaySteps && pressQueued) pressQueued--;
     if (LEVEL.platformer && p && !p.dead) {
       var gravityVelocity = p.vy * (p.flip ? -1 : 1);
       var lowFall = gravityVelocity < 0 && Math.abs(gravityVelocity) <= 2;
@@ -1110,6 +1123,7 @@
     updatePlayCamera(false, timeWarp);
     stepVisualAnims(FRAME_MS / 1000 * timeWarp);
     dirty = true;
+    return stepsExecuted;
   }
 
   // ================= drawing =================
