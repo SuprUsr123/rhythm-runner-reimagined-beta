@@ -1275,12 +1275,12 @@ var GameSim = (function () {
       var landed = false;
       // The reference uses a 10-unit inset for the landing test. A direction
       // change can begin slightly inside a wall before sideways gravity acts.
-      var landInset = p.sideways ? 10 : 0;
+      var landInset = 10;
       if (flip > 0) {
-        landed = landX && p.vy <= 0 && p.lastY - H >= s.y1 - C.EPS - landInset && (!p.sideways || B >= s.y1 - landInset) && B < s.y1;
+        landed = landX && p.vy <= 0 && p.lastY - H >= s.y1 - C.EPS - landInset && (B >= s.y1 - landInset || p.lastY - H >= s.y1 - C.EPS) && B < s.y1;
         if (landed) p.y = s.y1 + H;
       } else {
-        landed = landX && p.vy >= 0 && p.lastY + H <= s.y0 + C.EPS + landInset && (!p.sideways || T <= s.y0 + landInset) && T > s.y0;
+        landed = landX && p.vy >= 0 && p.lastY + H <= s.y0 + C.EPS + landInset && (T <= s.y0 + landInset || p.lastY + H <= s.y0 + C.EPS) && T > s.y0;
         if (landed) p.y = s.y0 - H;
       }
       if (landed) {

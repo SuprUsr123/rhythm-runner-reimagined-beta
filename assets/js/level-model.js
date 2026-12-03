@@ -718,6 +718,7 @@ var LevelModel = (function () {
         var p = o.p, t = TRIG[o.id];
         s += ',51,' + (p.target || 0) + ',10,' + (p.dur === undefined ? 0 : p.dur);
         if (t === 'move' || t === 'camoffset') s += ',28,' + (p.dx || 0) + ',29,' + (p.dy || 0) + ',30,' + (p.easingType || 0) + ',85,' + (p.easingRate === undefined ? 2 : p.easingRate);
+        if (t === 'move') s += (p.lockX ? ',58,1' : '') + (p.lockY ? ',59,1' : '') + (p.lockCameraX ? ',302,1' : '') + (p.lockCameraY ? ',303,1' : '');
         if (t === 'alpha') s += ',35,' + (p.opacity === undefined ? 1 : p.opacity) + ',30,' + (p.easingType || 0) + ',85,' + (p.easingRate === undefined ? 2 : p.easingRate);
         if (t === 'toggle') s += ',56,' + (p.activate ? 1 : 0);
         if (t === 'spawn') s += ',63,' + (p.delay || 0);
@@ -907,6 +908,7 @@ var LevelModel = (function () {
           opacity: d.k35 === undefined ? 1 : parseFloat(d.k35), activate: d.k56 === '1' ? 1 : 0,
           touch: d.k11 === '1', spawn: d.k62 === '1', multiTrigger: d.k87 === '1', delay: parseFloat(d.k63 || '0') || 0,
           easingType: parseInt(d.k30 || '0', 10) || 0, easingRate: d.k85 === undefined ? 2 : (parseFloat(d.k85) || 0) };
+        if (id === 901) { rec.p.lockX = d.k58 === '1'; rec.p.lockY = d.k59 === '1'; rec.p.lockCameraX = d.k302 === '1'; rec.p.lockCameraY = d.k303 === '1'; }
         if (id === 2066) {
           var gravityValue = d.k148 === undefined ? 1 : parseFloat(d.k148);
           if (!isFinite(gravityValue)) gravityValue = 1;

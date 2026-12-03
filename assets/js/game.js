@@ -540,7 +540,7 @@
       for (j = 0; j < s.tweens.length; j++) {
         tw = s.tweens[j]; f = Math.min(1, tw.t / tw.dur);
         f = easingSample(tw.easingType, tw.easingRate, f);
-        dx += tw.dx * f; dy += tw.dy * f;
+        dx += tw.dx * f + (tw.lockDx || 0); dy += tw.dy * f + (tw.lockDy || 0);
       }
       rotation += s.rotation || 0;
       if (s.centerGroup > 0) {
@@ -559,7 +559,7 @@
               for (var pj = 0; pj < moving.tweens.length; pj++) {
                 var pt = moving.tweens[pj];
                 var pfrac = easingSample(pt.easingType, pt.easingRate, Math.min(1, pt.t / pt.dur));
-                memberX += pt.dx * pfrac; memberY += pt.dy * pfrac;
+                memberX += pt.dx * pfrac + (pt.lockDx || 0); memberY += pt.dy * pfrac + (pt.lockDy || 0);
               }
             }
             pivotX += memberX; pivotY += memberY;
@@ -646,7 +646,13 @@
       if (s.tweens.length || s.rotTweens.length) dynDirty = true;
       for (j = s.tweens.length - 1; j >= 0; j--) {
         tw = s.tweens[j]; tw.t += frameScale;
-        if (tw.t >= tw.dur) { s.bx += tw.dx; s.by += tw.dy; s.tweens.splice(j, 1); }
+        var px = p ? p.x : 0, py = p ? p.y : 0, cx = camWorldX, cy = playCamY / 2;
+        if (tw.lockX) tw.lockDx += px - tw.prevX;
+        else if (tw.lockCameraX) tw.lockDx += cx - tw.prevCamX;
+        if (tw.lockY) tw.lockDy += py - tw.prevY;
+        else if (tw.lockCameraY) tw.lockDy += cy - tw.prevCamY;
+        tw.prevX = px; tw.prevY = py; tw.prevCamX = cx; tw.prevCamY = cy;
+        if (tw.t >= tw.dur) { s.bx += tw.dx + tw.lockDx; s.by += tw.dy + tw.lockDy; s.tweens.splice(j, 1); }
       }
       if (s.atw) {
         s.atw.t += frameScale;
@@ -686,7 +692,7 @@
     var s = groupState[g];
     if (!s) return;
     dynDirty = true;
-    s.tweens.forEach(function (tw) { var f = easingSample(tw.easingType, tw.easingRate, Math.min(1, tw.t / tw.dur)); s.bx += tw.dx * f; s.by += tw.dy * f; });
+    s.tweens.forEach(function (tw) { var f = easingSample(tw.easingType, tw.easingRate, Math.min(1, tw.t / tw.dur)); s.bx += tw.dx * f + (tw.lockDx || 0); s.by += tw.dy * f + (tw.lockDy || 0); });
     s.tweens = [];
     s.rotTweens = [];
     s.pulses = [];
@@ -841,7 +847,10 @@
       if (!(p.dur > 0)) { s.alpha = targetAlpha; s.atw = null; }
       else s.atw = { from: s.alpha, to: targetAlpha, dur: frames(p.dur), t: 0, easingType: p.easingType || 0, easingRate: p.easingRate === undefined ? 2 : p.easingRate };
     }
-    else if (t.kind === 'move') s.tweens.push({ dx: p.dx || 0, dy: p.dy || 0, dur: frames(p.dur), t: 0, easingType: p.easingType || 0, easingRate: p.easingRate === undefined ? 2 : p.easingRate });
+    else if (t.kind === 'move') s.tweens.push({ dx: p.lockX || p.lockCameraX ? 0 : (p.dx || 0), dy: p.lockY || p.lockCameraY ? 0 : (p.dy || 0),
+      lockX: !!p.lockX, lockY: !!p.lockY, lockCameraX: !!p.lockCameraX, lockCameraY: !!p.lockCameraY, lockDx: 0, lockDy: 0,
+      prevX: playerNow() ? playerNow().x : 0, prevY: playerNow() ? playerNow().y : 0, prevCamX: camWorldX, prevCamY: playCamY / 2,
+      dur: frames(p.dur), t: 0, easingType: p.easingType || 0, easingRate: p.easingRate === undefined ? 2 : p.easingRate });
     else if (t.kind === 'rotate') {
       var totalDeg = (p.degrees || 0) + ((p.times360 || 0) * 360);
       s.centerGroup = p.centerGroup || 0;
@@ -2538,6 +2547,9 @@
         var vehicleY = pl.mode === 'ship'
           ? 10 * Math.cos(angle) + (pl.flip ? -20 * miniS : 0)
           : 10 + (pl.flip ? -15 : 5);
+        // Offsets are authored for the unzoomed view, like the sprite scale k.
+        var viewScale = s / 2;
+        cubeX *= viewScale; cubeY *= viewScale; vehicleX *= viewScale; vehicleY *= viewScale;
         var vehicleRot = pl.mode === 'ship' ? (mir < 0 ? -angle : angle) : ufoTilt;
         var cubeRot = pl.mode === 'ship' ? (mir < 0 ? -angle : angle) : 0;
         var cubeBase = ICON_BASE.cube;
@@ -3227,8 +3239,8 @@
     }
     if (!drewTex) { ctx.fillStyle = bgColor(); ctx.fillRect(0, 0, CW, CH); }
     drawWorld(ctx, playToS, 2, true);
-    drawPlayerView(ctx, playToS, 2, p, false);
-    if (p2) drawPlayerView(ctx, playToS, 2, p2, true);
+    drawPlayerView(ctx, playToS, 2 * camZoom, p, false);
+    if (p2) drawPlayerView(ctx, playToS, 2 * camZoom, p2, true);
     if (showHitboxes) drawHitboxes(LEVEL.sim());
     applyPostFX(ctx, playToS);
     ctx.restore();
