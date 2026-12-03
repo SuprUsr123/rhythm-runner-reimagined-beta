@@ -277,7 +277,8 @@
   var camZoom = 1, camOffX = 0, camOffY = 0, camLocked = false, camTweens = [], camAngle = 0, camWorldX = 0;
   var cameraStatic = null, cameraFollowY = null, cameraEdges = {};
   var freeCameraMode = false, freeCamEasing = 10, freeCamPadding = 0.5;
-  var timeWarp = 1, lastTriggerX = null, triggerSweep = null, trigTouching = {};
+  var timeWarp = 1, lastTriggerX = null, triggerSweep = null, trigTouching = {}, touchGrid = {}, activeTouch = {};
+  var itemCounts = {}, armedCounts = [];
   var p1GravityScale = 1, p2GravityScale = 1;
   function playerNow() { return p; }
   function startCamAngle(tp) {
@@ -771,6 +772,30 @@
 
   function fireTrigger(t) {
     var p = t.p, g = p.target;
+    if (t.kind === 'pickup') {
+      if (!p.itemId) return;
+      var oldCount = itemCounts[p.itemId] || 0;
+      var newCount = oldCount + (p.count === undefined ? 1 : p.count);
+      itemCounts[p.itemId] = newCount;
+      for (var ci = armedCounts.length - 1; ci >= 0; ci--) {
+        var entry = armedCounts[ci], cp = entry.trigger.p;
+        if (cp.itemId !== p.itemId) continue;
+        var previous = entry.previous; entry.previous = newCount;
+        if (!((previous < cp.count && newCount >= cp.count) || (previous > cp.count && newCount <= cp.count))) continue;
+        activateCountGroup(cp.target, cp.activate);
+        if (!cp.multiActivate) armedCounts.splice(ci, 1);
+      }
+      return;
+    }
+    if (t.kind === 'count') {
+      if (p.itemId && p.target && !armedCounts.some(function (e) { return e.trigger === t; })) armedCounts.push({ trigger: t, previous: itemCounts[p.itemId] || 0 });
+      return;
+    }
+    if (t.kind === 'instantCount') {
+      var count = itemCounts[p.itemId] || 0;
+      if (p.comparison === 1 ? count > p.count : p.comparison === 2 ? count < p.count : count === p.count) activateCountGroup(p.target, p.activate);
+      return;
+    }
     if (t.kind === 'reverse') {
       if (playerNow()) playerNow().dirSign = -(playerNow().dirSign || 1);
       if (p2) p2.dirSign = -(p2.dirSign || 1);
@@ -858,10 +883,16 @@
       s.rotTweens.push({ totalRad: totalDeg * Math.PI / 180, dur: frames(p.dur), t: 0, prev: 0, easingType: p.easingType || 0, easingRate: p.easingRate === undefined ? 2 : p.easingRate });
     }
   }
+  function activateCountGroup(group, activate) {
+    if (!(group > 0)) return;
+    gstate(group).hidden = !activate;
+    dynDirty = true;
+    if (activate) groupQueue.push({ group: group, at: frameNo });
+  }
   // Positional triggers fire as the player passes them. Spawn triggers queue their target
   // group, whose explicitly spawn-triggered members fire after the specified delay.
   function startTriggers() {
-    groupState = {}; trigFired = {}; groupQueue = []; frameNo = 0; dynDirty = true; channelPulses = [];
+    groupState = {}; trigFired = {}; groupQueue = []; frameNo = 0; dynDirty = true; channelPulses = []; itemCounts = {}; armedCounts = [];
     timeWarp = 1; lastTriggerX = null; triggerSweep = null; trigTouching = {};
     p1GravityScale = 1; p2GravityScale = 1;
     if (p) { p.gravityScale = 1; p.stopJumpUntilRelease = false; }
@@ -869,6 +900,7 @@
     camZoom = 1; camOffX = 0; camOffY = 0; camLocked = false; camTweens = []; camAngle = 0;
     resetFx();
     setupChannels();
+    buildTouchGrid();
     camWorldX = p ? p.x : 0; cameraStatic = null; cameraFollowY = null; cameraEdges = {}; freeCameraMode = false; freeCamEasing = 10; freeCamPadding = 0.5;
     rebuildGroupCenters();
     fireStartTriggers();
@@ -962,22 +994,43 @@
       }
     }
   }
+  function buildTouchGrid() {
+    touchGrid = {}; activeTouch = {};
+    var list = LEVEL.sim().triggers, size = 300;
+    for (var i = 0; i < list.length; i++) {
+      var t = list[i];
+      if (!t.p.touch || t.p.spawn || t.kind === 'event') continue;
+      var first = Math.floor((t.x0 - C.HALF) / size), last = Math.floor((t.x1 + C.HALF) / size);
+      for (var col = first; col <= last; col++) (touchGrid[col] || (touchGrid[col] = [])).push(i);
+    }
+  }
+  function processTouchTriggers(x, y) {
+    var list = LEVEL.sim().triggers, candidates = touchGrid[Math.floor(x / 300)] || [];
+    for (var key in activeTouch) {
+      var t = list[key];
+      if (!t || x < t.x0 - C.HALF || x > t.x1 + C.HALF || y < t.y0 - C.HALF || y > t.y1 + C.HALF) {
+        delete activeTouch[key]; trigTouching[key] = false;
+      }
+    }
+    for (var j = 0; j < candidates.length; j++) {
+      var i = candidates[j], t = list[i];
+      if (trigFired[i]) continue;
+      var inside = x >= t.x0 - C.HALF && x <= t.x1 + C.HALF && y >= t.y0 - C.HALF && y <= t.y1 + C.HALF;
+      if (inside && !trigTouching[i]) { activeTouch[i] = true; fireTriggerAt(i); }
+    }
+  }
   function processTriggers() {
     stepChannels();
     processSpawnQueue();
     if (!p) return;
     var sweep = triggerSweep || { from: p.x, to: p.x, y: p.y, dir: p.dirSign || 1 };
+    processTouchTriggers(sweep.to, sweep.y);
     var list = LEVEL.sim().triggers, i, t;
     for (i = 0; i < list.length; i++) {
       t = list[i];
       if (trigFired[i] || t.kind === 'event') continue;
       if (t.p.spawn) continue;
-      if (t.p.touch) {
-        var inside = sweep.to >= t.x0 - C.HALF && sweep.to <= t.x1 + C.HALF && sweep.y >= t.y0 - C.HALF && sweep.y <= t.y1 + C.HALF;
-        var wasInside = trigTouching[i] === true;
-        trigTouching[i] = inside;
-        if (inside && !wasInside) fireTriggerAt(i);
-      } else if (!chLists) {
+      if (!t.p.touch && !chLists) {
         // A reverse sweep only fires triggers actually crossed since the previous frame.
         // Merely being to the right of the player after reversing must not fire every trigger.
         var crossed = sweep.dir < 0
@@ -1123,6 +1176,10 @@
       var r2 = p2 ? stepOne(p2, subSize, lv, hold, pressed, end) : null;
       stepsExecuted++;
       if (replaySteps && pressed) pressQueued--;
+      if (!p.dead) {
+        processTouchTriggers(p.x, p.y);
+        if (groupQueue.length) processSpawnQueue();
+      }
       if (p.dead || (p2 && p2.dead)) {
         if (LEVEL.platformer && p.dead && checkpointState) { respawnAtCheckpoint(); break; }
         status = 'dead'; break;
@@ -3857,6 +3914,7 @@
       startPlay: function () { resetRun(); status = 'ready'; }, pressJump: pressJump, releaseJump: releaseJump,
       getStatus: function () { return status; }, getPlayer: function () { return p; }, getPlayer2: function () { return p2; },
       groupInfo: function (g) { return groupInfo([g]); }, getGroupState: function () { return groupState; },
+      getItemCount: function (id) { return itemCounts[id] || 0; },
       getVisibleCount: function () { return visibleObjs(p ? camWorldX + camOffX : 0).length; },
       camState: function () { return { zoom: camZoom, offX: camOffX, offY: camOffY, locked: camLocked, camX: camWorldX, camY: playCamY, angle: camAngle, edge: Object.assign({}, cameraEdges), freeMode: freeCameraMode, dirSign: playerNow() ? playerNow().dirSign : 1 }; },
       fxState: function () { return Object.assign({}, fx, { tweens: fxTweens.length }); },

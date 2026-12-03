@@ -250,7 +250,7 @@ var LevelModel = (function () {
   // GD 2.2 Force Blocks are invisible gameplay colliders (not editor-only triggers).
   // 2069 is the original Force Block; 3645 is the newer variant.
   var FORCE_BLOCK = { 2069: true, 3645: true };
-  var TRIG = { 1049: 'toggle', 1007: 'alpha', 901: 'move', 1616: 'stop', 1268: 'spawn', 1006: 'pulse', 1346: 'rotate', 1913: 'zoom', 1914: 'static', 1916: 'camoffset', 2900: 'rotategp', 2015: 'camrot', 1917: 'reverse', 1932: 'playerControl', 1935: 'timewarp', 2062: 'cameraEdge', 2066: 'gravity', 2925: 'cameraMode', 3022: 'teleport', 3600: 'end', 3604: 'event' };
+  var TRIG = { 1049: 'toggle', 1007: 'alpha', 901: 'move', 1616: 'stop', 1268: 'spawn', 1006: 'pulse', 1346: 'rotate', 1817: 'pickup', 1611: 'count', 1811: 'instantCount', 1913: 'zoom', 1914: 'static', 1916: 'camoffset', 2900: 'rotategp', 2015: 'camrot', 1917: 'reverse', 1932: 'playerControl', 1935: 'timewarp', 2062: 'cameraEdge', 2066: 'gravity', 2925: 'cameraMode', 3022: 'teleport', 3600: 'end', 3604: 'event' };
   // GD 2.2 shader triggers (reference level-shaders.js _parseShaderTrigger/_fireShaderTrigger).
   // Each id maps to one post-FX effect; params are parsed into rec.p below.
   var SHADER_FX = { 2904: 'layers', 2905: 'shockwave', 2907: 'shockline', 2909: 'glitch', 2910: 'chromatic', 2911: 'crt', 2912: 'pixelate', 2913: 'lens', 2914: 'radial', 2915: 'motion', 2916: 'bulge', 2917: 'pinch', 2919: 'grayscale', 2920: 'sepia', 2921: 'invert', 2922: 'hue', 2923: 'color', 2924: 'split' };
@@ -722,6 +722,8 @@ var LevelModel = (function () {
         if (t === 'alpha') s += ',35,' + (p.opacity === undefined ? 1 : p.opacity) + ',30,' + (p.easingType || 0) + ',85,' + (p.easingRate === undefined ? 2 : p.easingRate);
         if (t === 'toggle') s += ',56,' + (p.activate ? 1 : 0);
         if (t === 'spawn') s += ',63,' + (p.delay || 0);
+        if (t === 'pickup' || t === 'count' || t === 'instantCount') s += ',80,' + (p.itemId || 0) + ',77,' + (p.count === undefined ? (t === 'pickup' ? 1 : 0) : p.count);
+        if (t === 'count' || t === 'instantCount') s += ',56,' + (p.activate ? 1 : 0) + (p.multiActivate ? ',104,1' : '') + (t === 'instantCount' ? ',88,' + (p.comparison || 0) : '');
         if (t === 'rotategp') s += ',166,' + (p.ground || 2) + ',167,' + (p.move || 4) + (p.changeChannel ? ',171,1,173,' + (p.targetChannel || 0) : '') + (p.channelOnly ? ',172,1' : '') + (p.realTouch ? ',11,1' : '');
         if (t !== 'rotategp' && p.channel) s += ',170,' + p.channel + (p.ord ? ',115,' + p.ord : '');
         if (t === 'camrot') s += ',68,' + (p.degrees || 0) + ',70,' + (p.add ? 1 : 0);
@@ -909,6 +911,11 @@ var LevelModel = (function () {
           touch: d.k11 === '1', spawn: d.k62 === '1', multiTrigger: d.k87 === '1', delay: parseFloat(d.k63 || '0') || 0,
           easingType: parseInt(d.k30 || '0', 10) || 0, easingRate: d.k85 === undefined ? 2 : (parseFloat(d.k85) || 0) };
         if (id === 901) { rec.p.lockX = d.k58 === '1'; rec.p.lockY = d.k59 === '1'; rec.p.lockCameraX = d.k302 === '1'; rec.p.lockCameraY = d.k303 === '1'; }
+        if (id === 1817 || id === 1611 || id === 1811) {
+          rec.p.itemId = parseInt(d.k80 || '0', 10) || 0;
+          rec.p.count = d.k77 === undefined ? (id === 1817 ? 1 : 0) : (parseInt(d.k77, 10) || 0);
+          if (id !== 1817) { rec.p.activate = d.k56 !== '0'; rec.p.multiActivate = d.k104 === '1'; rec.p.comparison = parseInt(d.k88 || '0', 10) || 0; }
+        }
         if (id === 2066) {
           var gravityValue = d.k148 === undefined ? 1 : parseFloat(d.k148);
           if (!isFinite(gravityValue)) gravityValue = 1;
