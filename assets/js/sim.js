@@ -911,6 +911,14 @@ var GameSim = (function () {
     }
     var ship = p.mode === 'ship', ufo = p.mode === 'ufo', wave = p.mode === 'wave';
     var flyer = ship || ufo || wave;
+    // Swing accelerates continuously and a press reverses gravity. On the
+    // opposite sloping face, clip inward velocity while allowing travel along it.
+    if (p.mode === 'swing' && upsideDown !== isFloorTop) {
+      if (upsideDown ? py < target : py > target) {
+        return { landed: false, died: false, push: { y: target, head: true } };
+      }
+      return none;
+    }
     if (upsideDown !== isFloorTop && flyer) {
       var headStick = (slopeIntersection || slidingDown || !holding) ? 0 : (wasOnSlope ? 2 : 1);
       var into = upsideDown ? py < target + headStick : py > target - headStick;
