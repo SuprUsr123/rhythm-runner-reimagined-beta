@@ -2084,6 +2084,23 @@
     var isRingType = typeof defType === 'function' && defType(o.id) === 'r';
     if (isRingType) g.scale(0.75, 0.75); // Web Dashers applies setScale(0.75) to every ring
     var dx = place.x - dw / 2, dy = place.y - dh / 2;
+    // Tile straight gradient strips on shared device-pixel edges. At fractional
+    // camera zoom, two independently filtered edges can leave a dark hairline.
+    if (name.indexOf('d_gradient_') === 0 && g.getTransform) {
+      var matrix = g.getTransform();
+      var horizontal = Math.abs(matrix.b) < 1e-8;
+      var vertical = Math.abs(matrix.a) < 1e-8;
+      if (horizontal || vertical) {
+        var axis = horizontal ? matrix.a : matrix.b;
+        var origin = horizontal ? matrix.e : matrix.f;
+        if (axis) {
+          var leftEdge = Math.round(origin + axis * dx);
+          var rightEdge = Math.round(origin + axis * (dx + dw));
+          dx = (leftEdge - origin) / axis;
+          dw = (rightEdge - leftEdge) / axis;
+        }
+      }
+    }
     // portals draw their back half first (Web Dashers: front frame + _back_ frame make the full oval)
     if (kind === 'portal' && name.indexOf('_front_') > 0) {
       var bname = name.replace('_front_', '_back_'), bf = FRAMES[bname];

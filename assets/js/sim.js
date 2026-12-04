@@ -1607,6 +1607,8 @@ var GameSim = (function () {
     // with it the camera lock (flyCameraTarget)
     if (FLY_MODES[mode] !== undefined) setFlyBounds(p, portalY !== undefined ? portalY : p.y, FLY_MODES[mode]);
     else { p.flyFloor = null; p.flyCeil = null; }
+    // Web Dashers halves vertical momentum on both enterSwingMode and exitSwingMode.
+    if ((p.mode === 'swing') !== (mode === 'swing')) p.vy *= 0.5;
     p.mode = mode;
     p.half = mode === 'spider' ? (p.isMini ? 8.1 : 13.5) : (p.isMini ? 9 : C.HALF);
     p.isJumping = false;
