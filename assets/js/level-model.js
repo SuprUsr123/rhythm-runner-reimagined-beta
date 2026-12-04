@@ -725,7 +725,8 @@ var LevelModel = (function () {
         if (t === 'pickup' || t === 'count' || t === 'instantCount') s += ',80,' + (p.itemId || 0) + ',77,' + (p.count === undefined ? (t === 'pickup' ? 1 : 0) : p.count);
         if (t === 'count' || t === 'instantCount') s += ',56,' + (p.activate ? 1 : 0) + (p.multiActivate ? ',104,1' : '') + (t === 'instantCount' ? ',88,' + (p.comparison || 0) : '');
         if (t === 'rotategp') s += ',166,' + (p.ground || 2) + ',167,' + (p.move || 4) + (p.changeChannel ? ',171,1,173,' + (p.targetChannel || 0) : '') + (p.channelOnly ? ',172,1' : '') + (p.realTouch ? ',11,1' : '');
-        if (t !== 'rotategp' && p.channel) s += ',170,' + p.channel + (p.ord ? ',115,' + p.ord : '');
+        if (t === 'rotategp' && p.editVelocity) s += ',169,1,583,' + (p.velocityModY || 0) + (p.overrideVelocity ? ',584,1' : '');
+        if (p.channel) s += ',170,' + p.channel + (p.ord ? ',115,' + p.ord : '');
         if (t === 'camrot') s += ',68,' + (p.degrees || 0) + ',70,' + (p.add ? 1 : 0);
         if (t === 'zoom') s += ',371,' + (p.zoom === undefined ? 1 : p.zoom) + ',30,' + (p.easingType || 0) + ',85,' + (p.easingRate === undefined ? 2 : p.easingRate);
         if (t === 'static') s += ',71,' + (p.target || 0) + ',110,' + (p.exit ? 1 : 0);
@@ -981,6 +982,9 @@ var LevelModel = (function () {
         }
         if (TRIG[id]) { rec.p.channel = parseInt(d.k170 || '0', 10) || 0; rec.p.ord = parseInt(d.k115 || '0', 10) || 0; }   // trigger channel and order (reference 170, 115)
         if (id === 2900) {                                   // rotate gameplay (reference rotateGameplay): touch-triggered
+          rec.p.editVelocity = d.k169 === "1";
+          rec.p.overrideVelocity = d.k584 === "1";
+          rec.p.velocityModY = parseFloat(d.k583) || 0;
           rec.p.ground = parseInt(d.k166 || '2', 10) || 2;
           rec.p.move = parseInt(d.k167 || '4', 10) || 4;
           rec.p.touch = true;

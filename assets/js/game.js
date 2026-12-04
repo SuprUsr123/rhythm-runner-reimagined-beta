@@ -381,7 +381,8 @@
     var flipped = tp.ground === 1 || tp.ground === 4, reversed = tp.move === 2 || tp.move === 3;
     var oldDir = pl.dirSign || 1;
     if (!!pl.sideways !== sideways) {
-      pl.sideways = sideways; pl.vy = pl.speed;
+      pl.sideways = sideways;
+      pl.vy = tp.editVelocity ? (tp.overrideVelocity ? tp.velocityModY : pl.speed * tp.velocityModY) : pl.speed;
       pl.onGround = false; pl.onCeiling = false; pl.canJump = false;
     }
     if (!!pl.flip !== flipped) GS.flipGravity(pl, flipped, 1.0);

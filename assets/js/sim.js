@@ -426,9 +426,10 @@ var GameSim = (function () {
     if (p.isJumping && falling(p)) p.isJumping = false;
   }
 
-  function ballJump(p, dt, pressed, lv) {
+  function ballJump(p, dt, lv) {
     var flip = flipMod(p);
-    if (pressed && p.canJump && !touchingAvailableOrb(p, lv)) {
+    if (p.groundPressPending && p.canJump && !touchingAvailableOrb(p, lv)) {
+      p.groundPressPending = false;
       p.vy = gdTrunc(flip * p.yStart * (p.isMini ? 0.8 : 1));
       flipGravity(p, !p.flip, 0.5);
       p.onGround = false; p.canJump = false;
@@ -456,11 +457,12 @@ var GameSim = (function () {
   // robot cancels gravity (robotAccel accumulates dt*0.1 up to 1.5); gravity is 0.9*c.grav
   // (speed-dependent); the velocity cap applies only outside the jump; a release latches
   // robotTouchedPad so re-holding never resumes the cancel.
-  function robotJump(p, dt, hold, pressed) {
+  function robotJump(p, dt, hold) {
     var flip = flipMod(p);
     var gscale = p.gravityScale === undefined ? 1 : p.gravityScale;
     var grav = 0.9 * p.grav * gscale;
-    if (pressed && p.canJump) {
+    if (p.groundPressPending && p.canJump) {
+      p.groundPressPending = false;
       p.isJumping = true; p.onGround = false; p.canJump = false;
       p.vy = gdTrunc(flip * p.yStart * 0.5 * (p.isMini ? 0.8 : 1));
       applySlopeJumpBoost(p);
@@ -1177,6 +1179,7 @@ var GameSim = (function () {
         if (!p.orbUsed[o._id] && overlaps(L, R, B, T, { x0: o.cx - OR, x1: o.cx + OR, y0: o.cy - OR, y1: o.cy + OR })) {
           p.orbUsed[o._id] = 1;
           p.orbIdx = o._id;
+          p.groundPressPending = false;
           p.orbHoldUsed = true;
           p.boostedThisStep = true;
           applyOrb(p, o.id, o.rot);
@@ -1478,6 +1481,11 @@ var GameSim = (function () {
     if (p.flipHeadTicks > 0) p.flipHeadTicks--;
     if (p.jBlockTicks > 0) p.jBlockTicks--;
     carryMovingSupport(p, lv);
+    // Robot jumps and Ball flips consume a held press on the first eligible landing.
+    if (p.mode === 'robot' || p.mode === 'ball') {
+      if (stepInput.pressed) p.groundPressPending = true;
+      else if (!stepInput.hold) p.groundPressPending = false;
+    }
     // a fresh press re-arms the orb hold buffer BEFORE the mode physics: the reference
     // sets queuedHold on the press and clears it again inside a jump / teleport / flip
     if (stepInput.pressed) p.orbHoldUsed = false;
@@ -1499,10 +1507,10 @@ var GameSim = (function () {
       switch (p.mode) {
         case 'cube': cubeJump(p, dt, stepInput.hold); break;
         case 'ship': shipFly(p, dt, stepInput.hold); break;
-        case 'ball': ballJump(p, dt, stepInput.pressed, lv); break;
+        case 'ball': ballJump(p, dt, lv); break;
         case 'ufo': ufoJump(p, dt, stepInput.pressed, stepInput.hold, lv); break;
         case 'wave': waveMove(p, stepInput.hold); break;
-        case 'robot': robotJump(p, dt, stepInput.hold, stepInput.pressed); break;
+        case 'robot': robotJump(p, dt, stepInput.hold); break;
         case 'spider': spiderFall(p, dt); break;
         case 'swing': swingMove(p, dt); break;
       }
@@ -1624,9 +1632,9 @@ var GameSim = (function () {
     p.gdAccel = false;
     p.pendingVelocity = null;
     if (mode === 'ship' || mode === 'ufo' || mode === 'wave' || mode === 'robot') p.rot = 0;
-    if (mode === 'robot') { p.robotAccel = 0; p.robotTouchedPad = false; }
+    if (mode === 'robot') { p.groundPressPending = false; p.robotAccel = 0; p.robotTouchedPad = false; }
     if (mode === 'spider' || mode === 'swing') p.rot = 0;
-    if (mode === 'ball') { p.ballOpp = false; p.ballHitPad = false; p.ballNormal = (p.flip ? -1 : 1) * (p.mirrored ? -1 : 1); }
+    if (mode === 'ball') { p.groundPressPending = false; p.ballOpp = false; p.ballHitPad = false; p.ballNormal = (p.flip ? -1 : 1) * (p.mirrored ? -1 : 1); }
     if (mode === 'swing') { p.onGround = false; p.canJump = false; p.isJumping = false; p.swingSkip = false; }
   }
 
