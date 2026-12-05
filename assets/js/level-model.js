@@ -702,6 +702,7 @@ var LevelModel = (function () {
       if (o.flipX) s += ',4,1';
       if (o.flipY) s += ',5,1';
       if (o.rot) s += ',6,' + o.rot;
+      if (o.warp) s += ',131,' + ((o.rot || 0) - o.warp / 2) + ',132,' + ((o.rot || 0) + o.warp / 2);
       if (o.col) s += ',21,' + o.col;
       if (o.col2) s += ',22,' + o.col2;
       if (o.scale !== undefined && o.scale !== 1) s += ',32,' + o.scale;
@@ -873,6 +874,15 @@ var LevelModel = (function () {
       var kind = kindOf(id);
       if (!kind) { skipped[id] = (skipped[id] || 0) + 1; continue; }
       var objectRotation = parseFloat(d.k6 || '0') || 0;
+      var warp = 0;
+      if (d.k131 !== undefined || d.k132 !== undefined) {
+        var rx = d.k131 === undefined ? objectRotation : Number(d.k131);
+        var ry = d.k132 === undefined ? objectRotation : Number(d.k132);
+        if (isFinite(rx) && isFinite(ry)) {
+          warp = (((ry - rx) % 360 + 540) % 360) - 180;
+          objectRotation = rx + warp / 2;
+        }
+      }
       FP_SCRATCH.id = id;
       FP_SCRATCH.rot = objectRotation;
       var fp = footprint(FP_SCRATCH);
@@ -892,7 +902,8 @@ var LevelModel = (function () {
       if (d.k57) grpRaw = grpRaw.concat(d.k57.split('.'));
       var grp = grpRaw.map(Number).filter(function (n, idx, all) { return n > 0 && all.indexOf(n) === idx; });
       var rec = { id: id, gx: gx, gy: gy, flipX: d.k4 === '1', flipY: d.k5 === '1' };
-      if (d.k6) rec.rot = objectRotation;          // rotation in degrees, clockwise on screen
+      if (warp) rec.warp = warp;
+      if (objectRotation) rec.rot = objectRotation;          // rotation in degrees, clockwise on screen
       var uniScale = d.k32 !== undefined ? parseFloat(d.k32) : NaN;
       var scaleXv = d.k128 !== undefined ? parseFloat(d.k128) : uniScale;
       var scaleYv = d.k129 !== undefined ? parseFloat(d.k129) : uniScale;

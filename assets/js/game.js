@@ -360,7 +360,7 @@
 
   // Camera 2.2 controls. The camera remains a Canvas 2D transform: no shader or WebGL path.
   var CAM_LOCK_MODES = { ship: true, ufo: true, wave: true, ball: true, spider: true, swing: true };
-  var camZoom = 1, camOffX = 0, camOffY = 0, camLocked = false, camTweens = [], camAngle = 0, camWorldX = 0;
+  var camZoom = 1, camOffX = 0, camOffY = 0, camLocked = false, camTweens = [], camAngle = 0, camAngleTarget = 0, camWorldX = 0;
   var cameraStatic = null, cameraFollowY = null, cameraEdges = {};
   var freeCameraMode = false, freeCamEasing = 10, freeCamPadding = 0.5;
   var timeWarp = 1, lastTriggerX = null, triggerSweep = null, trigTouching = {}, touchGrid = {}, activeTouch = {};
@@ -368,11 +368,15 @@
   var p1GravityScale = 1, p2GravityScale = 1;
   function playerNow() { return p; }
   function startCamAngle(tp) {
-    var target = tp.add ? camAngle + (tp.degrees || 0) : (tp.degrees || 0);
+    var target = tp.add ? camAngleTarget + (tp.degrees || 0) : (tp.degrees || 0);
     if (tp.snap360) {
+      camAngle = camAngle % 360;
+      if (camAngle > 180) camAngle -= 360;
+      if (camAngle < -180) camAngle += 360;
       while (target > 180) target -= 360;
       while (target < -180) target += 360;
     }
+    camAngleTarget = target;
     queueCameraTween({ key: 'angle', from: camAngle, to: target, n: camFrames(tp.dur), t: 0, easingType: tp.easingType || 0, easingRate: tp.easingRate === undefined ? 2 : tp.easingRate });
   }
   function applyGameplayRotate(tp, pl) {
@@ -820,13 +824,13 @@
   }
   // Event Trigger (3604) links verified gameplay event codes to an ordinary spawn group.
   // Only event codes confirmed by the reference documentation are emitted here.
+  var eventListeners = {};
   function emitGameplayEvent(code, playerSlot, extraId) {
     var list = LEVEL.sim().triggers;
-    for (var i = 0; i < list.length; i++) {
-      var eventTrigger = list[i];
-      if (eventTrigger.kind !== 'event') continue;
-      var params = eventTrigger.p || {}, events = params.events || [];
-      if (events.indexOf(code) < 0) continue;
+    var listeners = eventListeners[code];
+    if (!listeners) return;
+    for (var j = 0; j < listeners.length; j++) {
+      var i = listeners[j], params = list[i].p;
       if (params.player && params.player !== playerSlot) continue;
       if (params.extraId && extraId !== undefined && params.extraId !== extraId) continue;
       if (params.extraId && extraId === undefined) continue;
@@ -984,7 +988,7 @@
     p1GravityScale = 1; p2GravityScale = 1;
     if (p) { p.gravityScale = 1; p.stopJumpUntilRelease = false; }
     if (p2) { p2.gravityScale = 1; p2.stopJumpUntilRelease = false; }
-    camZoom = 1; camOffX = 0; camOffY = 0; camLocked = false; camTweens = []; camAngle = 0;
+    camZoom = 1; camOffX = 0; camOffY = 0; camLocked = false; camTweens = []; camAngle = 0; camAngleTarget = 0;
     resetFx();
     setupChannels();
     buildTouchGrid();
@@ -1102,11 +1106,17 @@
     }
   }
   function buildTouchGrid() {
-    touchGrid = {}; activeTouch = {};
+    touchGrid = {}; activeTouch = {}; eventListeners = {};
     var list = LEVEL.sim().triggers, size = 300;
     for (var i = 0; i < list.length; i++) {
       var t = list[i];
-      if (!t.p.touch || t.p.spawn || t.kind === 'event') continue;
+      if (t.kind === 'event') {
+        (t.p.events || []).forEach(function (code, pos, codes) {
+          if (codes.indexOf(code) === pos) (eventListeners[code] || (eventListeners[code] = [])).push(i);
+        });
+        continue;
+      }
+      if (!t.p.touch || t.p.spawn) continue;
       var first = Math.floor((t.x0 - C.HALF) / size), last = Math.floor((t.x1 + C.HALF) / size);
       for (var col = first; col <= last; col++) (touchGrid[col] || (touchGrid[col] = [])).push(i);
     }
@@ -1961,6 +1971,11 @@
     }
   }
 
+  // In the object's rotated frame the two GD axes deviate by opposite half angles.
+  function applyAxisWarp(g, degrees) {
+    var half = degrees * Math.PI / 360, c = Math.cos(half), sn = Math.sin(half);
+    g.transform(c, sn, sn, c, 0, 0);
+  }
   function drawSpriteObj(g, toS, o, x0, y1, alpha, rotationExtra, pulseTint) {
     // object scale (level keys sx / sy). drawWorld has already scaled the box about its centre, so the
     // centre is recovered from the scaled box and the sprite (and its children) take the scale.
@@ -1991,6 +2006,7 @@
       if (chanAdditive(o)) g.globalCompositeOperation = 'lighter';
       g.translate(C0.x, C0.y);
       if (o.rot || rotationExtra) g.rotate(mFlip0 * ((o.rot || 0) * Math.PI / 180 + (rotationExtra || 0)));
+      if (o.warp) applyAxisWarp(g, o.warp * mFlip0);
       if ((o.flipX ? -1 : 1) * mFlip0 < 0) g.scale(-1, 1);
       if (o.flipY) g.scale(1, -1);
       if (o.scale !== undefined && isFinite(o.scale) && o.scale > 0 && o.scale !== 1) g.scale(o.scale, o.scale);
@@ -2079,6 +2095,7 @@
     // reference _mirrorTransformObjects: past halfway the sprite mirrors (scaleX negates, rotation negates)
     var mirFlip = mirP >= 0.5 ? -1 : 1;
     if (o.rot || spin || rotationExtra) g.rotate(mirFlip * ((o.rot || 0) * Math.PI / 180 + spin + (rotationExtra || 0)));
+    if (o.warp) applyAxisWarp(g, o.warp * mirFlip);
     if ((o.flipX ? -1 : 1) * mirFlip < 0) g.scale(-1, 1);
     if (o.flipY) g.scale(1, -1);
     if (o.scale !== undefined && isFinite(o.scale) && o.scale > 0 && o.scale !== 1) g.scale(o.scale, o.scale);
@@ -2270,12 +2287,13 @@
 
   // Web Dashers hides editor-only D blocks and the J, S and H control blocks.
   var PLAY_HIDDEN = { 1755: true, 1813: true, 1829: true, 1859: true };
-  function drawWorld(g, toS, s, live) {
+  function drawWorld(g, toS, s, live, view) {
+    view = view || SCREEN_VIEW;
     var gz = toS(0, 0);
     // reference updateGroundTiles: the ground pattern is world-locked and only SHIFTED by
     // 2*mirrorP*cameraDelta during a mirror flip — it is not reflected with the level containers
     var groundX = live ? (CENTER_X - 2 * p.x + groundShiftPx) : toS(0, 0).x;
-    var objs = live ? visibleObjs(camWorldX + camOffX) : allRenderOrder();
+    var objs = live ? visibleObjs(camWorldX + camOffX + (CW / 2 - CENTER_X) / (2 * camZoom)) : allRenderOrder();
     for (var oi = 0; oi < objs.length; oi++) {
       var o = objs[oi];
       if (o.broken) continue;
@@ -2321,7 +2339,7 @@
           cx0 += cmp * (CW - 2 * cx0); cx1 += cmp * (CW - 2 * cx1);
           if (cx1 < cx0) { var ctmp = cx0; cx0 = cx1; cx1 = ctmp; }
         }
-        if (cx1 < -60 || cx0 > CW + 60) continue;
+        if (cx1 < view.x - 60 || cx0 > view.right + 60) continue;
       }
       // The exit is a separate visual and can be visible while the entrance is off-screen.
       if (o.id === 747) {
@@ -2339,7 +2357,7 @@
         }
       }
       var a = toS(x0, y1), b = toS(x1, y0);
-      if (b.x < -60 || a.x > CW + 60 || b.y < -60 || a.y > CH + 60) continue;
+      if (Math.max(a.x, b.x) < view.x - 60 || Math.min(a.x, b.x) > view.right + 60 || b.y < view.y - 60 || a.y > view.bottom + 60) continue;
       var w = b.x - a.x, h = b.y - a.y;
       if (window.RR_TIER === 'none' && drawPlainObject(g, o, kind, a, b, rotationExtra)) continue;
       if (BEAST_KEYS[o.id]) { drawBeast(g, toS, o, x0, y1); g.globalAlpha = 1; continue; }
@@ -2439,17 +2457,17 @@
       var gimg = texImage(groundFileOf(LEVEL));
       if (TEX_OK[groundFileOf(LEVEL)] && gimg.width) {
         // reference _buildGround: the tile's top edge sits on the ground line, world-locked (no parallax)
-        drewGround = drawTintedRow(g, gimg, groundColor(), 0, groundTopY, CW, groundX, Math.max(0, CH - groundTopY));
+        drewGround = drawTintedRow(g, gimg, groundColor(), view.x, groundTopY, view.w, groundX, Math.max(0, view.bottom - groundTopY));
         // reference setGround2Color: the darker inner pattern is ALWAYS drawn (channel 1009
         // copies the ground channel 1001 when unset), not only when the header carries 1009
         var g2 = texImage(ground2FileOf(LEVEL));
         var g2col = LEVEL.palette ? channelColor(1009) : null;
         if (g2col && TEX_OK[ground2FileOf(LEVEL)] && g2.width) {
-          drawTintedRow(g, g2, g2col, 0, groundTopY, CW, groundX, Math.max(0, CH - groundTopY));
+          drawTintedRow(g, g2, g2col, view.x, groundTopY, view.w, groundX, Math.max(0, view.bottom - groundTopY));
         }
       }
     }
-    if (!drewGround) { g.fillStyle = groundColor(); g.fillRect(0, groundTopY, CW, CH - groundTopY); }
+    if (!drewGround && groundTopY < view.bottom) { g.fillStyle = groundColor(); g.fillRect(view.x, groundTopY, view.w, view.bottom - groundTopY); }
     // reference floorLine sprite: floorLine_01 stretched to the screen width, additive, top at
     // groundY - 1; the art carries its own soft alpha falloff (no extra alpha scaling)
     function drawFloorLine(yLine) {
@@ -2457,11 +2475,11 @@
       g.globalCompositeOperation = 'lighter';
       var flf = FRAMES['floorLine_01_001.png'];
       if (flf && !flf[9] && sheetImage(flf[0])) {
-        g.drawImage(SHEET_IMGS[flf[0]], flf[1], flf[2], flf[3], flf[4], 0, yLine - 1, CW, flf[4]);
+        g.drawImage(SHEET_IMGS[flf[0]], flf[1], flf[2], flf[3], flf[4], view.x, yLine - 1, view.w, flf[4]);
       } else {
         g.globalAlpha = 0.9 * prevGA;
         g.fillStyle = '#bfbfbf';
-        g.fillRect(0, yLine - 1, CW, 2);
+        g.fillRect(view.x, yLine - 1, view.w, 2);
         g.globalAlpha = prevGA;
       }
       g.globalCompositeOperation = prevGCO;
@@ -2469,20 +2487,20 @@
     if (live && !MONO) {
       drawFloorLine(groundTopY);
       if (window.RR_TIER === 'none' && ceilBotY !== null) {
-        g.fillStyle = groundColor(); g.fillRect(0, 0, CW, Math.max(0, ceilBotY));
+        g.fillStyle = groundColor(); g.fillRect(view.x, view.y, view.w, Math.max(0, ceilBotY - view.y));
         drawFloorLine(ceilBotY);
       }
       // the ceiling band hangs flipped from the top, its bottom edge animated down to
       // 20 + inset (reference updateGroundTiles rightTileIndex); needs the ground texture
       // loaded before drawing the ceiling band
-      if (ceilBotY !== null && gimg && TEX_OK[groundFileOf(LEVEL)] && ceilBotY > -gimg.height && ceilBotY < CH) {
+      if (ceilBotY !== null && gimg && TEX_OK[groundFileOf(LEVEL)] && ceilBotY > view.y && ceilBotY - gimg.height < view.bottom) {
         var fimg = flippedCanvas(gimg) || gimg;
-        var bandY = Math.max(0, ceilBotY - gimg.height), bandH = Math.min(ceilBotY, CH) - bandY;
-        var cg = drawTintedTiled(g, fimg, groundColor(), 0, bandY, CW, bandH, groundX, ceilBotY);
+        var bandY = Math.max(view.y, ceilBotY - gimg.height), bandH = Math.min(ceilBotY, view.bottom) - bandY;
+        var cg = drawTintedTiled(g, fimg, groundColor(), view.x, bandY, view.w, bandH, groundX, ceilBotY);
         var f2g2col = LEVEL.palette ? channelColor(1009) : null;
         if (cg && f2g2col && TEX_OK[ground2FileOf(LEVEL)] && g2 && g2.width) {
           var f2 = flippedCanvas(g2) || g2;
-          drawTintedTiled(g, f2, f2g2col, 0, bandY, CW, bandH, groundX, ceilBotY);
+          drawTintedTiled(g, f2, f2g2col, view.x, bandY, view.w, bandH, groundX, ceilBotY);
         }
         drawFloorLine(ceilBotY);
       }
@@ -2505,7 +2523,7 @@
     return (RENDER_LAYER_DEPTH[layer] !== undefined ? RENDER_LAYER_DEPTH[layer] : 0) + order * 0.01;
   }
   var OBJ_STATIC_X = [], OBJ_GROUPED_X = [], OBJ_ALL_DEPTH = [], OBJ_SORTED_SRC = null, OBJ_SORTED_LEN = -1, OBJ_SORTED_REV = -1;
-  var VISIBLE_BUFFER = [];
+  var VISIBLE_BUFFER = [], visibleLo = NaN, visibleHi = NaN;
   var GROUP_VIS_MARGIN = 1200; // retain the prior trigger-movement safety range
   var STATIC_VIS_MARGIN = 180; // enough for the widest authored static footprints
   function rebuildSortedObjs() {
@@ -2524,6 +2542,7 @@
     OBJ_STATIC_X.sort(function (a, b) { return a.gx - b.gx || a._renderIndex - b._renderIndex; });
     OBJ_GROUPED_X.sort(function (a, b) { return a.gx - b.gx || a._renderIndex - b._renderIndex; });
     OBJ_ALL_DEPTH.sort(function (a, b) { return a._renderDepth - b._renderDepth || a._renderIndex - b._renderIndex; });
+    visibleLo = NaN;
     OBJ_SORTED_SRC = src;
     OBJ_SORTED_LEN = src.length;
     OBJ_SORTED_REV = LEVEL.revision || 0;
@@ -2563,16 +2582,17 @@
   }
   function visibleObjs(playerX) {
     ensureRenderIndexes();
-    VISIBLE_BUFFER.length = 0;
     // Canvas scale is 2x world units, so the visible half-width is CW/4.
     // Keep a 180-unit static overscan for large sprites/footprints. Grouped
     // objects use the historical 1200-unit window to preserve trigger behavior.
     var staticHalf = Math.sqrt(CW * CW + CH * CH) / (4 * Math.max(0.1, camZoom)) + STATIC_VIS_MARGIN;
-    var staticLo = (playerX - staticHalf) / CELL;
-    var staticHi = (playerX + staticHalf) / CELL;
+    var staticLo = Math.floor((playerX - staticHalf) / CELL);
+    var staticHi = Math.ceil((playerX + staticHalf) / CELL);
+    if (staticLo === visibleLo && staticHi === visibleHi) return VISIBLE_BUFFER;
+    visibleLo = staticLo; visibleHi = staticHi; VISIBLE_BUFFER.length = 0;
     appendGXRange(OBJ_STATIC_X, staticLo, staticHi, VISIBLE_BUFFER);
-    var groupLo = (playerX - staticHalf - GROUP_VIS_MARGIN) / CELL;
-    var groupHi = (playerX + staticHalf + GROUP_VIS_MARGIN) / CELL;
+    var groupLo = staticLo - GROUP_VIS_MARGIN / CELL;
+    var groupHi = staticHi + GROUP_VIS_MARGIN / CELL;
     appendGXRange(OBJ_GROUPED_X, groupLo, groupHi, VISIBLE_BUFFER);
     // Stable tie-break preserves source order for objects with identical depth.
     // Reusing this array avoids a fresh slice/allocation on every animation frame.
@@ -3501,14 +3521,21 @@
     if (fx.lensStrength > 0) fxLens(g);
     if (fx.cgEnabled) fxCrt(g, fxCvs, fxCtx);
   }
+  var SCREEN_VIEW = { x: 0, y: 0, right: CW, bottom: CH, w: CW, h: CH };
+  function rotatedView(angle) {
+    if (!angle) return SCREEN_VIEW;
+    var c = Math.abs(Math.cos(angle)), sn = Math.abs(Math.sin(angle));
+    var w = Math.ceil(CW * c + CH * sn) + 2, h = Math.ceil(CW * sn + CH * c) + 2;
+    return { x: (CW - w) / 2, y: (CH - h) / 2, right: (CW + w) / 2, bottom: (CH + h) / 2, w: w, h: h };
+  }
   function renderPlay() {
     // Paint the untransformed viewport so rotated frames cannot leave old pixels behind.
     ctx.fillStyle = bgColor(); ctx.fillRect(0, 0, CW, CH);
     ctx.save();
     if (camAngle) { ctx.translate(CW / 2, CH / 2); ctx.rotate(camAngle * Math.PI / 180); ctx.translate(-CW / 2, -CH / 2); }
-    renderPlayInner();
+    renderPlayInner(rotatedView(camAngle * Math.PI / 180));
   }
-  function renderPlayInner() {
+  function renderPlayInner(view) {
     var drewTex = false;
     if (!MONO && LEVEL.bgId) {
       var bgFile = bgFileOf(LEVEL), m = texImage(bgFile);
@@ -3516,11 +3543,11 @@
         // reference _updateBackground: parallax 0.1x horizontally, 0.1x vertically, wrapped over the mirror pair.
         // Phaser tileSprite shows texture row (tilePosition + screenRow): the pattern anchor is the NEGATED tilePosition
         var tx = 0.1 * bgScrollPx, ty = (1024 - CH - REF_O) - 0.1 * playCamY;
-        drewTex = drawMirroredBackground(ctx, m, bgColor(), 0, 0, CW, CH, -tx, -ty);
+        drewTex = drawMirroredBackground(ctx, m, bgColor(), view.x, view.y, view.w, view.h, -tx, -ty);
       }
     }
-    if (!drewTex) { ctx.fillStyle = bgColor(); ctx.fillRect(0, 0, CW, CH); }
-    drawWorld(ctx, playToS, 2, true);
+    if (!drewTex) { ctx.fillStyle = bgColor(); ctx.fillRect(view.x, view.y, view.w, view.h); }
+    drawWorld(ctx, playToS, 2, true, view);
     drawPlayerView(ctx, playToS, 2 * camZoom, p, false);
     if (p2) drawPlayerView(ctx, playToS, 2 * camZoom, p2, true);
     if (showHitboxes) drawHitboxes(LEVEL.sim());

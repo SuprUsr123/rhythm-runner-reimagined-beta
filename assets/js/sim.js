@@ -1339,7 +1339,12 @@ var GameSim = (function () {
       if (landed) {
         if (p.jBlockTicks > 0 && !wasOnGround && (input.hold || input.pressed)) { p.stopJumpUntilRelease = true; p.orbHoldUsed = true; }
         p.vy = 0; p.onGround = true; p.canJump = true; p.isJumping = false; p.rotActive = false;
-        p._movingSupport = s.groups ? { id: s._id, surface: p.flip ? s.y0 : s.y1, flip: p.flip, sideways: !!p.sideways } : null;
+        if (s.groups) {
+          var support = p._movingSupport || {};
+          support.id = s._id; support.surface = p.flip ? s.y0 : s.y1;
+          support.flip = p.flip; support.sideways = !!p.sideways;
+          p._movingSupport = support;
+        } else p._movingSupport = null;
         if (p.mode === 'ball') {
           if (!wasOnGround) p.rot = Math.round(p.rot / Math.PI) * Math.PI;
           p.ballOpp = false; p.ballHitPad = false;
@@ -1449,7 +1454,9 @@ var GameSim = (function () {
   function carryMovingSupport(p, lv) {
     var support = p._movingSupport;
     if (!support || !p.onGround || support.flip !== p.flip || support.sideways !== !!p.sideways) return;
-    var a = cand(lv.g.solids, p.x - p.half, p.x + p.half).concat(dynF((lv.dyn || NO_DYN).solids, p.x - p.half, p.x + p.half));
+    var left = p.x - p.half, right = p.x + p.half;
+    var a = gridInto(clr(SC.solids), lv.g.solids, left, right);
+    dynInto(a, (lv.dyn || NO_DYN).solids, left, right);
     for (var i = 0; i < a.length; i++) {
       var s = a[i];
       if (s._id !== support.id || !s.groups || p.x + p.half <= s.x0 || p.x - p.half >= s.x1) continue;
