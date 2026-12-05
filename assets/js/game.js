@@ -1986,7 +1986,10 @@
     var kidList = typeof OBJ_CHILDREN !== 'undefined' ? OBJ_CHILDREN[o.id] : null;
     // reference v2.0: objects whose main frame is "none"/"emptyFrame" (or whose frame is not
     // in the atlas, e.g. the "noen" typo) render through their children only — no fallback box
-    if ((!name || !FRAMES[name] || !FRAMES[name][3] || !FRAMES[name][4]) && kidList && kidList.length) {
+    // These six decorations use an outline as the editor guide. Their visible
+    // child gradient spans the diagonal of a one- or two-cell-wide ramp.
+    var slopeGlow = o.id >= 1758 && o.id <= 1763;
+    if ((slopeGlow || !name || !FRAMES[name] || !FRAMES[name][3] || !FRAMES[name][4]) && kidList && kidList.length) {
       var fp0 = footFast(o);
       var ccx = x0 + fp0.w * CELL * osx / 2, ccy = y1 - fp0.h * CELL * osy / 2;
       var C0 = toS(ccx, ccy), O0 = toS(ccx + 1, ccy + 1);
@@ -2010,6 +2013,13 @@
       if ((o.flipX ? -1 : 1) * mFlip0 < 0) g.scale(-1, 1);
       if (o.flipY) g.scale(1, -1);
       if (o.scale !== undefined && isFinite(o.scale) && o.scale > 0 && o.scale !== 1) g.scale(o.scale, o.scale);
+      if (slopeGlow) {
+        var run = fp0.w, rise = fp0.h;
+        g.scale(osx, osy);
+        g.rotate(-Math.atan2(rise, run));
+        g.scale(Math.sqrt(run * run + rise * rise), 1);
+        kx0 /= osx; ky0 /= osy;
+      }
       drawChildParts(g, kidList, kx0, ky0, col0, o, false, pulseTint, false);
       drawChildParts(g, kidList, kx0, ky0, col0, o, true, pulseTint, false);
       g.restore();
@@ -2894,7 +2904,7 @@
       }
       // reference syncSprites: rotation negates while mirrored
       g.rotate((pl.mode === 'cube' || pl.mode === 'ball' || pl.mode === 'wave' || pl.mode === 'swing' ? pl.rot : 0) * (pl.mirrored ? -1 : 1));
-      if (pl.flip) g.scale(1, -1);
+      if (pl.flip && pl.mode !== 'swing') g.scale(1, -1);
       if (pl.mirrored) g.scale(-1, 1);
       if (pl.mode === 'wave') k *= 0.94;               // reference syncSprites: fix wave size
       if (over) drawIconLayer(g, over, k, sec, 0);
@@ -2909,7 +2919,7 @@
     g.save();
     g.translate(c.x, c.y);
     g.rotate(pl.mirrored ? -pl.rot : pl.rot);
-    if (pl.flip) g.scale(1, -1);
+    if (pl.flip && pl.mode !== 'swing') g.scale(1, -1);
     if (pl.mirrored) g.scale(-1, 1);
     var fg = invert ? '#fff' : '#000', bg = invert ? '#000' : '#fff';
     var edgeCol = fg, lw = Math.max(2, h * 0.12);
