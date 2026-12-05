@@ -441,13 +441,15 @@
   function applyCameraEdges() {
     var z = Math.max(0.1, camZoom || 1), pos;
     pos = cameraEdges[1] ? findGroupPosition(cameraEdges[1]) : null;
-    if (pos) { var minX = pos.x + CENTER_X / (2 * z) - camOffX; if (camWorldX < minX) camWorldX = minX; }
+    if (pos) { var minX = pos.x + CW / (4 * z) - (CW / 2 - CENTER_X) / 2 - camOffX; if (camWorldX < minX) camWorldX = minX; }
     pos = cameraEdges[2] ? findGroupPosition(cameraEdges[2]) : null;
-    if (pos) { var maxX = pos.x - (CW - CENTER_X) / (2 * z) - camOffX; if (camWorldX > maxX) camWorldX = maxX; }
+    if (pos) { var maxX = pos.x - CW / (4 * z) - (CW / 2 - CENTER_X) / 2 - camOffX; if (camWorldX > maxX) camWorldX = maxX; }
+    var centerY = (playCamY + GROUND_SY - CH / 2) / 2 + camOffY;
     pos = cameraEdges[3] ? findGroupPosition(cameraEdges[3]) : null;
-    if (pos) { var topY = (playCamY + GROUND_SY) / (2 * z) + camOffY; if (topY > pos.y) playCamY = -GROUND_SY + 2 * z * (pos.y - camOffY); }
+    if (pos) centerY = Math.min(centerY, pos.y - CH / (4 * z));
     pos = cameraEdges[4] ? findGroupPosition(cameraEdges[4]) : null;
-    if (pos) { var bottomY = (playCamY + GROUND_SY - CH) / (2 * z) + camOffY; if (bottomY < pos.y) playCamY = CH - GROUND_SY + 2 * z * (pos.y - camOffY); }
+    if (pos) centerY = Math.max(centerY, pos.y + CH / (4 * z));
+    playCamY = 2 * (centerY - camOffY) + CH / 2 - GROUND_SY;
   }
   function updatePlayCamera(snap, frameScale) {
     frameScale = frameScale === undefined ? (timeWarp || 1) : frameScale;
@@ -456,7 +458,7 @@
     camWorldX = p.x;
     // Sideways gameplay travels along world Y; keep that coordinate in view.
     if (p.sideways) {
-      var sideTargetY = CH / 2 - GROUND_SY + 2 * camZoom * (p.y - camOffY);
+      var sideTargetY = CH / 2 - GROUND_SY + 2 * p.y;
       var sideEase = 1 - Math.pow(0.9, frameScale * (freeCameraMode ? freeCamEasing : 1));
       if (snap) playCamY = sideTargetY; else playCamY += (sideTargetY - playCamY) * sideEase;
     }
@@ -479,7 +481,7 @@
         if (yr > A + bottomThreshold) targetY = yr - 320 - bottomThreshold + REF_O;
         else if (yr < A - topThreshold) targetY = yr - 320 + topThreshold + REF_O;
       }
-      if (targetY < 0) targetY = 0;
+      targetY = Math.max(CH / 2 * (1 / camZoom - 1), targetY);
       var camEase = freeFlying ? Math.min(1, frameScale / freeCamEasing) : 1 - Math.pow(0.9, frameScale);
       if (snap) playCamY = targetY; else playCamY += (targetY - playCamY) * camEase;
     }
@@ -499,7 +501,7 @@
         } else {
           var target = findGroupPosition(st.group);
           if (!target) { cameraStatic[axis] = null; continue; }
-          var to = axis === 'x' ? target.x - camOffX : CH / 2 - GROUND_SY + 2 * camZoom * (target.y - camOffY);
+          var to = axis === 'x' ? target.x - (CW / 2 - CENTER_X) / 2 : CH / 2 - GROUND_SY + 2 * target.y;
           value = st.from + (to - st.from) * fraction;
         }
         st.last = value;
@@ -2303,7 +2305,7 @@
     // reference updateGroundTiles: the ground pattern is world-locked and only SHIFTED by
     // 2*mirrorP*cameraDelta during a mirror flip — it is not reflected with the level containers
     var groundX = live ? (CENTER_X - 2 * p.x + groundShiftPx) : toS(0, 0).x;
-    var objs = live ? visibleObjs(camWorldX + camOffX + (CW / 2 - CENTER_X) / (2 * camZoom)) : allRenderOrder();
+    var objs = live ? visibleObjs(camWorldX + camOffX + (CW / 2 - CENTER_X) / 2) : allRenderOrder();
     for (var oi = 0; oi < objs.length; oi++) {
       var o = objs[oi];
       if (o.broken) continue;
@@ -2342,7 +2344,7 @@
       }
       // cheap horizontal cull before any allocation (the play view maps x as CENTER_X + 2*(x - p.x))
       if (live && !sidewaysNow()) {
-        var cx0 = CENTER_X + 2 * camZoom * (x0 - camWorldX - camOffX), cx1 = CENTER_X + 2 * camZoom * (x1 - camWorldX - camOffX);
+        var cx0 = projectWorldX(x0), cx1 = projectWorldX(x1);
         var cmp = mirrorProgress();
         if (cmp > 0) {
           // mirror-mapped positions: the reflection can pull far-side objects into view mid-flip
@@ -2968,13 +2970,18 @@
   }
 
   // ---- play rendering ----
+  // Follow and offsets are in the unzoomed camera frame. Apply zoom about
+  // the viewport center after subtracting the camera position on both axes.
+  function projectWorldX(worldX) {
+    return CW / 2 + camZoom * (CENTER_X - CW / 2 + 2 * (worldX - camWorldX - camOffX));
+  }
   function playToS(x1, y1) {
-    var sx = CENTER_X + 2 * camZoom * (x1 - camWorldX - camOffX);
+    var sx = projectWorldX(x1);
     // reference mirror: x' = x + p * (screenWidth - 2x) — the world reflects around the screen
     // centre while the flip animates and stays fully reflected at rest (container scaleX -1)
     var mp = mirrorProgress();
     if (mp > 0) sx += mp * (CW - 2 * sx);
-    return { x: sx, y: playCamY + GROUND_SY - 2 * camZoom * y1 + 2 * camOffY };
+    return { x: sx, y: CH / 2 + camZoom * (playCamY + GROUND_SY - CH / 2 - 2 * (y1 - camOffY)) };
   }
   // push settings into the sim and the toggle buttons, then redraw
   function setSettingButton(id, on, label) {
