@@ -42,8 +42,18 @@
   var coinsGot = {}, coinCount = 0;
   var DEFAULT_INF = { dx: 0, dy: 0, hidden: false, alpha: 1 };
   var dirty = true;
-  // settings (Web Dashers pause-menu toggles). Not persisted: localStorage is volatile on this browser.
+  // Storage can be unavailable on Kindle browsers.
   var showNoclip = false, showHitboxes = false, showPercent = true;
+
+  try {
+    showNoclip = localStorage.getItem('rr_noclip') === 'true';
+    showHitboxes = localStorage.getItem('rr_hitboxes') === 'true';
+    showPercent = localStorage.getItem('rr_percent') !== 'false';
+  } catch (e) {}
+  function saveToggle(key, value) {
+    try { localStorage.setItem(key, String(value)); } catch (e) {}
+    syncSettings();
+  }
 
   function flash(msg) { var el = document.getElementById('msg'); if (el) el.textContent = msg; }
 
@@ -4058,12 +4068,14 @@
     activeTab = name;
     if (name === 'edit' && !wasEdit) setEditorBitmap(true);
     if (wasEdit && name !== 'edit') setEditorBitmap(false);
-    document.getElementById('view-play').style.display = name === 'play' ? 'block' : 'none';
-    document.getElementById('view-levels').style.display = name === 'levels' ? 'block' : 'none';
-    document.getElementById('view-edit').style.display = name === 'edit' ? 'block' : 'none';
-    document.getElementById('tab-play').className = name === 'play' ? 'tab on' : 'tab';
-    document.getElementById('tab-levels').className = name === 'levels' ? 'tab on' : 'tab';
-    document.getElementById('tab-edit').className = name === 'edit' ? 'tab on' : 'tab';
+    ['play', 'levels', 'edit', 'settings'].forEach(function (tab) {
+      document.getElementById('view-' + tab).style.display = name === tab ? 'block' : 'none';
+      document.getElementById('tab-' + tab).className = name === tab ? 'tab on' : 'tab';
+    });
+    // Keep one set of bound controls for both the menu and the in-game disclosure.
+    var host = document.getElementById(name === 'settings' ? 'view-settings' : 'settings-panel');
+    var controls = document.getElementById('settings');
+    if (controls.parentNode !== host) host.appendChild(controls);
     if (name === 'levels') renderLevelList();
     if (name === 'play' && !levelSelected) { setTab('levels'); return; }
     if (name === 'play') { resetRun(); status = 'ready'; }
@@ -4204,6 +4216,7 @@
     click('asset-cancel', function () { stopLevelLoad(true); });
     click('tab-edit', function () { stopLevelLoad(false); levelFetchToken++; setTab('edit'); });
     click('open-editor', function () { stopLevelLoad(false); levelFetchToken++; setTab('edit'); });
+    click('tab-settings', function () { stopLevelLoad(false); levelFetchToken++; setTab('settings'); });
     click('tab-levels', function () { stopLevelLoad(false); levelFetchToken++; setTab('levels'); });
     click('level-prev', function () { if (levelPage > 0) { levelPage--; renderLevelList(); } });
     click('level-next', function () { if ((levelPage + 1) * 6 < LEVELS.length) { levelPage++; renderLevelList(); } });
@@ -4234,8 +4247,8 @@
     click('btn-redo', redo);
     click('btn-clear', function () { beginStroke(); LEVEL.clear(); clearSelection(); endStroke(); levelIsDefault = false; dirty = true; flash('Cleared.'); });
     click('btn-reset', function () { loadLevel(levelIdx); flash('Restored ' + LEVELS[levelIdx].name + '.'); });
-    click('set-noclip', function () { showNoclip = !showNoclip; syncSettings(); });
-    click('set-hitboxes', function () { showHitboxes = !showHitboxes; syncSettings(); });
+    click('set-noclip', function () { showNoclip = !showNoclip; saveToggle('rr_noclip', showNoclip); });
+    click('set-hitboxes', function () { showHitboxes = !showHitboxes; saveToggle('rr_hitboxes', showHitboxes); });
     click('set-clear-assets', function () { clearAssetCaches(); syncSettings(); });
     // graphics tier: switching reloads the page, because the atlas table is read at startup
     var qb = document.getElementById('set-quality');
@@ -4246,10 +4259,13 @@
         var cycle = { sd: 'hd', hd: 'none', none: 'sd' };
         var next = cycle[window.RR_TIER] || 'sd';
         try { localStorage.setItem('rr_tier', next); } catch (e) { flash('Graphics setting could not be saved.'); return; }
+        if (activeTab === 'settings') {
+          try { sessionStorage.setItem('rr_reopen_settings', '1'); } catch (e) {}
+        }
         location.reload();
       };
     }
-    click('set-percent', function () { showPercent = !showPercent; syncSettings(); });
+    click('set-percent', function () { showPercent = !showPercent; saveToggle('rr_percent', showPercent); });
     syncSettings();
 
     var fileIn = document.getElementById('gmd-file');
@@ -4380,7 +4396,12 @@
       triggerColour: startTriggers
     };
 
-    setTab('levels');
+    var startupTab = 'levels';
+    try {
+      if (sessionStorage.getItem('rr_reopen_settings')) startupTab = 'settings';
+      sessionStorage.removeItem('rr_reopen_settings');
+    } catch (e) {}
+    setTab(startupTab);
     dirty = true;
     window.requestAnimationFrame(function (t) { lastNow = t; loop(t); });
   }
