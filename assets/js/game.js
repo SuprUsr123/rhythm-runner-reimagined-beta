@@ -2271,8 +2271,29 @@
     g.restore();
   }
 
+  var PAD_ACTION = { 35: 'JUMP', 140: 'LOW JUMP', 1332: 'HIGH JUMP', 67: 'FLIP', 3005: 'TELEPORT' };
+  var padMarkers = [];
+  function drawPadMarker(g, m, cameraAngle) {
+    g.save();
+    g.globalAlpha = m.alpha;
+    g.translate(m.x, m.y);
+    g.rotate(m.angle);
+    g.fillStyle = '#111'; g.strokeStyle = '#fff'; g.lineWidth = 3;
+    g.fillRect(-m.width / 2, -4, m.width, 8);
+    g.strokeRect(-m.width / 2, -4, m.width, 8);
+    g.translate(0, m.side * 19);
+    g.rotate(-m.angle - cameraAngle);
+    g.font = 'bold 19px Arial, sans-serif';
+    var width = g.measureText(m.label).width + 10;
+    g.fillRect(-width / 2, -12, width, 24);
+    g.strokeRect(-width / 2, -12, width, 24);
+    g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(m.label, 0, 0);
+    g.restore();
+  }
+
   function drawPlainObject(g, o, kind, a, b, rotationExtra) {
-    if (kind !== 'solid' && kind !== 'spike' && kind !== 'pad') return false;
+    if (kind !== 'solid' && kind !== 'spike') return false;
     var w = b.x - a.x, h = b.y - a.y;
     g.save();
     g.translate((a.x + b.x) / 2, (a.y + b.y) / 2);
@@ -2282,16 +2303,9 @@
     if (kind === 'solid') {
       g.fillRect(-w / 2, -h / 2, w, h);
       g.strokeRect(-w / 2 + 1, -h / 2 + 1, w - 2, h - 2);
-    } else if (kind === 'spike') {
+    } else {
       g.beginPath(); g.moveTo(-w / 2, h / 2); g.lineTo(0, -h / 2); g.lineTo(w / 2, h / 2);
       g.closePath(); g.fill(); g.stroke();
-    } else {
-      var padHeight = Math.max(6, h * 0.25);
-      g.fillRect(-w / 2, -padHeight / 2, w, padHeight);
-      g.strokeRect(-w / 2, -padHeight / 2, w, padHeight);
-      g.fillStyle = '#fff'; g.font = 'bold 12px Arial, sans-serif';
-      g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText(PAD_LABEL[o.id] || '', 0, 0);
     }
     g.restore();
     return true;
@@ -2301,6 +2315,7 @@
   var PLAY_HIDDEN = { 1755: true, 1813: true, 1829: true, 1859: true };
   function drawWorld(g, toS, s, live, view) {
     view = view || SCREEN_VIEW;
+    padMarkers.length = 0;
     var gz = toS(0, 0);
     // reference updateGroundTiles: the ground pattern is world-locked and only SHIFTED by
     // 2*mirrorP*cameraDelta during a mirror flip — it is not reflected with the level containers
@@ -2371,6 +2386,12 @@
       var a = toS(x0, y1), b = toS(x1, y0);
       if (Math.max(a.x, b.x) < view.x - 60 || Math.min(a.x, b.x) > view.right + 60 || b.y < view.y - 60 || a.y > view.bottom + 60) continue;
       var w = b.x - a.x, h = b.y - a.y;
+      if (window.RR_TIER === 'none' && kind === 'pad' && !o.noTouch) {
+        var padAngle = ((o.rot || 0) * Math.PI / 180 + rotationExtra) * (w < 0 ? -1 : 1);
+        padMarkers.push({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, width: Math.abs(w),
+          side: o.flipY ? 1 : -1, angle: padAngle, label: PAD_ACTION[o.id], alpha: g.globalAlpha });
+        continue;
+      }
       if (window.RR_TIER === 'none' && drawPlainObject(g, o, kind, a, b, rotationExtra)) continue;
       if (BEAST_KEYS[o.id]) { drawBeast(g, toS, o, x0, y1); g.globalAlpha = 1; continue; }
       if (kind === 'text') { drawTextObj(g, toS, o, rotationExtra, pulseTint); g.globalAlpha = 1; continue; }
@@ -2517,6 +2538,7 @@
         drawFloorLine(ceilBotY);
       }
     }
+    for (var pi = 0; pi < padMarkers.length; pi++) drawPadMarker(g, padMarkers[pi], live ? camAngle * Math.PI / 180 : 0);
     g.globalAlpha = 1;
   }
 
