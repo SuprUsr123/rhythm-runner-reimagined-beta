@@ -2271,7 +2271,7 @@
     g.restore();
   }
 
-  var PAD_ACTION = { 35: 'JUMP', 140: 'LOW JUMP', 1332: 'HIGH JUMP', 67: 'FLIP', 3005: 'TELEPORT' };
+  var PAD_COLOR_NAME = { 35: 'YELLOW', 140: 'PINK', 1332: 'RED', 67: 'BLUE', 3005: 'PURPLE' };
   var padMarkers = [];
   function drawPadMarker(g, m, cameraAngle) {
     g.save();
@@ -2389,7 +2389,7 @@
       if (window.RR_TIER === 'none' && kind === 'pad' && !o.noTouch) {
         var padAngle = ((o.rot || 0) * Math.PI / 180 + rotationExtra) * (w < 0 ? -1 : 1);
         padMarkers.push({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, width: Math.abs(w),
-          side: o.flipY ? 1 : -1, angle: padAngle, label: PAD_ACTION[o.id], alpha: g.globalAlpha });
+          side: o.flipY ? 1 : -1, angle: padAngle, label: PAD_COLOR_NAME[o.id], alpha: g.globalAlpha });
         continue;
       }
       if (window.RR_TIER === 'none' && drawPlainObject(g, o, kind, a, b, rotationExtra)) continue;
