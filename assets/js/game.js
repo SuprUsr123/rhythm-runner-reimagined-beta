@@ -2271,9 +2271,69 @@
     g.restore();
   }
 
-  var PAD_COLOR_NAME = { 35: 'YELLOW', 140: 'PINK', 1332: 'RED', 67: 'BLUE', 3005: 'PURPLE' };
+  // Shared center marks identify matching orb and pad colors in monochrome.
+  var colorMarks = { 35:'dot', 36:'dot', 140:'dash', 141:'dash', 1332:'rise', 1333:'rise',
+    67:'triangle', 84:'triangle', 3005:'warp', 1022:'ring', 1330:'drop', 1594:'diamond',
+    1704:'forward', 1751:'doubleForward' };
+  // Each array is one continuous stroke in a 16-unit icon.
+  var markLines = {
+    dash:[[-5,0,5,0]], rise:[[-6,3,0,-4,6,3]], triangle:[[-6,4,0,-5,6,4,-6,4]],
+    warp:[[-5,-2,0,-7,5,-2],[-5,5,0,0,5,5]], drop:[[-6,-3,0,4,6,-3]],
+    diamond:[[0,-6,6,0,0,6,-6,0,0,-6]], forward:[[-3,-6,4,0,-3,6]],
+    doubleForward:[[-7,-5,-2,0,-7,5],[0,-5,5,0,0,5]],
+    gravDown:[[-6,-4,6,-4,0,5,-6,-4]], gravUp:[[-6,4,6,4,0,-5,-6,4]],
+    gravToggle:[[-5,1,-2,-4,1,1],[0,-1,3,4,6,-1]],
+    cube:[[-5,-5,5,-5,5,5,-5,5,-5,-5]], ship:[[-7,3,-3,-2,-1,-5,2,-2,7,0,3,3,-7,3]],
+    ball:[[0,-7,2,-4,6,-4,5,0,7,3,3,4,0,7,-2,4,-6,4,-5,0,-7,-3,-3,-4,0,-7]],
+    ufo:[[-7,0,-4,-1,-2,-5,2,-5,4,-1,7,0,3,4,-3,4,-7,0]],
+    wave:[[-6,-5,7,0,-6,5,-2,0,-6,-5]], robot:[[-5,-6,5,-6,5,1,1,2,3,6,-3,6,-5,2,-5,-6]],
+    spider:[[-7,4,-4,-3,4,-3,7,4],[0,-2,-2,4],[3,-2,2,4]],
+    swing:[[-6,0,-3,-5,3,-5,6,0,3,5,-3,5,-6,0],[-2,0,2,0]],
+    miniOn:[[-3,-3,3,-3,3,3,-3,3,-3,-3]], miniOff:[[-7,-7,7,-7,7,7,-7,7,-7,-7]],
+    mirrorOn:[[3,-5,-3,0,3,5],[6,-6,6,6]], mirrorOff:[[-3,-5,3,0,-3,5],[-6,-6,-6,6]],
+    dualOn:[[-7,2,-3,-4,0,2,-7,2],[0,2,3,-4,7,2,0,2]], dualOff:[[-4,2,0,-4,4,2,-4,2]],
+    teleport:[[-6,0,5,0],[0,-5,5,0,0,5],[7,-6,7,6]], exit:[[-7,-6,-7,6],[-4,0,6,0],[1,-5,6,0,1,5]]
+  };
+  function drawMark(g, mark, size) {
+    g.save();
+    g.scale(size, size);
+    g.strokeStyle = g.fillStyle = '#fff';
+    g.lineWidth = 2;
+    g.lineJoin = g.lineCap = 'round';
+    g.beginPath();
+    if (mark === 'dot' || mark === 'ring') {
+      g.arc(0, 0, mark === 'dot' ? 3 : 5, 0, Math.PI * 2);
+      if (mark === 'dot') g.fill(); else g.stroke();
+    } else {
+      var lines = markLines[mark] || [];
+      for (var i = 0; i < lines.length; i++) {
+        var line = lines[i];
+        g.moveTo(line[0], line[1]);
+        for (var j = 2; j < line.length; j += 2) g.lineTo(line[j], line[j + 1]);
+      }
+      g.stroke();
+    }
+    g.restore();
+  }
+  function drawRingMarker(g, o, a, b, rotationExtra, portal) {
+    var w = b.x - a.x, h = b.y - a.y;
+    var radius = Math.min(Math.abs(w), Math.abs(h)) / 2;
+    if (!radius || !h) return;
+    g.save();
+    g.translate(a.x + w / 2, a.y + h / 2);
+    g.scale(w < 0 ? -1 : 1, 1);
+    g.rotate((o.rot || 0) * Math.PI / 180 + rotationExtra);
+    g.scale(o.flipX ? -1 : 1, o.flipY ? -1 : 1);
+    g.save();
+    if (portal) g.scale(1, Math.abs(h) / (2 * radius));
+    g.fillStyle = '#111'; g.strokeStyle = '#fff'; g.lineWidth = 3;
+    g.beginPath(); g.arc(0, 0, radius, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.restore();
+    drawMark(g, portal ? (LevelModel.PORTAL[o.id] || 'exit') : colorMarks[o.id], radius / 9);
+    g.restore();
+  }
   var padMarkers = [];
-  function drawPadMarker(g, m, cameraAngle) {
+  function drawPadMarker(g, m) {
     g.save();
     g.globalAlpha = m.alpha;
     g.translate(m.x, m.y);
@@ -2282,13 +2342,9 @@
     g.fillRect(-m.width / 2, -4, m.width, 8);
     g.strokeRect(-m.width / 2, -4, m.width, 8);
     g.translate(0, m.side * 19);
-    g.rotate(-m.angle - cameraAngle);
-    g.font = 'bold 19px Arial, sans-serif';
-    var width = g.measureText(m.label).width + 10;
-    g.fillRect(-width / 2, -12, width, 24);
-    g.strokeRect(-width / 2, -12, width, 24);
-    g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(m.label, 0, 0);
+    g.scale(1, -m.side);
+    g.beginPath(); g.arc(0, 0, 11, 0, Math.PI * 2); g.fill(); g.stroke();
+    drawMark(g, m.mark, 1.2);
     g.restore();
   }
 
@@ -2376,7 +2432,10 @@
           flipX: true, flipY: o.flipY, rot: o.rot || 0, col: o.col };
         var exitFootprint = LevelModel.footprint(exitPortal);
         var exitX = exitPortal.gx * CELL, exitY = exitPortal.gy * CELL;
-        if (!drawSpriteObj(g, toS, exitPortal, exitX, exitY + exitFootprint.h * CELL, 1, rotationExtra, pulseTint)) {
+        if (window.RR_TIER === 'none') {
+          drawRingMarker(g, exitPortal, toS(exitX, exitY + exitFootprint.h * CELL),
+            toS(exitX + exitFootprint.w * CELL, exitY), rotationExtra, true);
+        } else if (!drawSpriteObj(g, toS, exitPortal, exitX, exitY + exitFootprint.h * CELL, 1, rotationExtra, pulseTint)) {
           var exitTop = toS(exitX, exitY + exitFootprint.h * CELL);
           var exitBottom = toS(exitX + exitFootprint.w * CELL, exitY);
           g.strokeStyle = '#ff8800'; g.lineWidth = 3;
@@ -2389,7 +2448,11 @@
       if (window.RR_TIER === 'none' && kind === 'pad' && !o.noTouch) {
         var padAngle = ((o.rot || 0) * Math.PI / 180 + rotationExtra) * (w < 0 ? -1 : 1);
         padMarkers.push({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, width: Math.abs(w),
-          side: o.flipY ? 1 : -1, angle: padAngle, label: PAD_COLOR_NAME[o.id], alpha: g.globalAlpha });
+          side: o.flipY ? 1 : -1, angle: padAngle, mark: colorMarks[o.id], alpha: g.globalAlpha });
+        continue;
+      }
+      if (window.RR_TIER === 'none' && (kind === 'orb' || kind === 'portal' || kind === 'exit')) {
+        drawRingMarker(g, o, a, b, rotationExtra, kind !== 'orb');
         continue;
       }
       if (window.RR_TIER === 'none' && drawPlainObject(g, o, kind, a, b, rotationExtra)) continue;
@@ -2538,7 +2601,7 @@
         drawFloorLine(ceilBotY);
       }
     }
-    for (var pi = 0; pi < padMarkers.length; pi++) drawPadMarker(g, padMarkers[pi], live ? camAngle * Math.PI / 180 : 0);
+    for (var pi = 0; pi < padMarkers.length; pi++) drawPadMarker(g, padMarkers[pi]);
     g.globalAlpha = 1;
   }
 
