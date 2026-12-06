@@ -2393,7 +2393,7 @@
         g.fillStyle = pulseTint || '#000';
         if (hzd && hzd.pit) g.fillRect(a.x, toS(x0, y0 + 0.5 * fp.h * CELL).y, w, a.y - toS(x0, y0 + 0.5 * fp.h * CELL).y);
         else {
-          var hc = toS(x0 + fp.w * CELL / 2, y0 + fp.h * CELL / 2), hr = 0.36 * Math.min(w, h);
+          var hc = toS(x0 + fp.w * CELL / 2, y0 + fp.h * CELL / 2), hr = 0.36 * Math.min(Math.abs(w), h);
           g.beginPath(); g.arc(hc.x, hc.y, hr, 0, Math.PI * 2); g.fill();
           g.fillStyle = '#fff'; g.beginPath(); g.arc(hc.x, hc.y, hr * 0.35, 0, Math.PI * 2); g.fill();
         }
@@ -2933,7 +2933,9 @@
     }
     function ellipsePath(rx, ry) { g.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); }
     if (pl.mode === 'cube') {
-      body(function () { g.rect(-h, -h, h * 2, h * 2); });
+      // Canvas strokes straddle their path. Keep the outline inside the cube hitbox.
+      var cubeEdge = h - lw / 2;
+      body(function () { g.rect(-cubeEdge, -cubeEdge, cubeEdge * 2, cubeEdge * 2); });
       g.fillStyle = fg; g.fillRect(-3, -3, 6, 6);
     } else if (pl.mode === 'ball') {
       body(function () { g.arc(0, 0, h, 0, Math.PI * 2); });
