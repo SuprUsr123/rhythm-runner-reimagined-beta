@@ -245,7 +245,7 @@ var LevelModel = (function () {
   var SPEED_KEY = { 200: 'HALF', 201: 'ONE', 202: 'TWO', 203: 'THREE', 1334: 'FOUR' };
   var BREAKABLE = { 143: true };                  // Electroman blocks: solid from the support face, break on other contact
   var PAD = { 35: true, 140: true, 1332: true, 67: true, 3005: true };
-  var ORB = { 36: true, 141: true, 1333: true, 84: true, 1022: true, 1330: true, 1594: true, 1704: true, 1751: true };  // 1704 green dash orb, 1751 blue (gravity-flipping) dash orb
+  var ORB = { 3004: true, 36: true, 141: true, 1333: true, 84: true, 1022: true, 1330: true, 1594: true, 1704: true, 1751: true };  // 1704 green dash orb, 1751 blue (gravity-flipping) dash orb
   var COIN = { 142: true, 1329: true };
   // GD 2.2 Force Blocks are invisible gameplay colliders (not editor-only triggers).
   // 2069 is the original Force Block; 3645 is the newer variant.
@@ -604,6 +604,10 @@ var LevelModel = (function () {
         if (PORTAL[o.id] === 'teleport') {
           // reference hitboxShift = -30 world units, teleport portals only; shift along the facing axis
           var rad = pr.rot * Math.PI / 180;
+          // Some levels put their opening portal immediately behind the origin.
+          // Allow a short run-in so collision order and destination portals work normally.
+          if (pcx < 0 && pcx >= -CELL && Math.abs(pcy - 15) <= pr.h / 2 + 15)
+            lv.startX = Math.min(lv.startX || 0, pcx - Math.max(pr.w, pr.h) / 2 - CELL);
           pr.cx += Math.cos(rad) * 15;
           pr.cy -= Math.sin(rad) * 15;
         }
@@ -805,6 +809,7 @@ var LevelModel = (function () {
     if (entries.length) header.push('kS38,' + entries.join('|'));
     if (level.bgId !== undefined && level.bgId !== null) header.push('kA6,' + (parseInt(level.bgId, 10) || 1));
     if (level.groundId !== undefined && level.groundId !== null) header.push('kA7,' + (parseInt(level.groundId, 10) || 1));
+    if (level.startSpeedKey) header.push('kA4,' + level.startSpeedKey);
     if (level.platformer) header.push('kA22,1');
     header.push('kS1');
     return header.join(';') + ';' + gdObjects(level) + ';';
@@ -1109,6 +1114,8 @@ var LevelModel = (function () {
     }
     // later objects replace earlier ones that cover the same cell (decorations are never replaced)
     var clean = new Level(objs);
+    var speedHeader = parts[0].match(/(?:^|,)kA4,([0-4])(?:,|$)/);
+    clean.startSpeedKey = speedHeader ? Number(speedHeader[1]) : 0;
     clean.palette = palette;
     clean.blendHeader = blendHeader;
     clean.paletteCopies = paletteCopies; clean.paletteOpacity = paletteOpacity;

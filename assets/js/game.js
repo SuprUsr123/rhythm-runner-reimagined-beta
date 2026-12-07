@@ -59,7 +59,8 @@
 
   var brokenList = [];
   function spawn() {
-    p = GS.newPlayer(0, 15, 'cube');
+    p = GS.newPlayer(LEVEL.sim().startX || 0, 15, 'cube');
+    if (LEVEL.startSpeedKey) GS.setSpeed(p, GS.SPEED[['ONE', 'HALF', 'TWO', 'THREE', 'FOUR'][LEVEL.startSpeedKey]]);
     p.onGround = true; p.canJump = true;
     p2 = null;
     leftHeld = false; rightHeld = false; checkpointState = null; activeCheckpointKey = null; fallSpeedLowActive = false;
@@ -2342,7 +2343,7 @@
 
   // Shared center marks identify matching orb and pad colors in monochrome.
   var colorMarks = { 35:'dot', 36:'dot', 140:'dash', 141:'dash', 1332:'rise', 1333:'rise',
-    67:'triangle', 84:'triangle', 3005:'warp', 1022:'ring', 1330:'drop', 1594:'diamond',
+    67:'triangle', 84:'triangle', 3005:'warp', 3004:'warp', 1022:'ring', 1330:'drop', 1594:'diamond',
     1704:'forward', 1751:'doubleForward' };
   // Each array is one continuous stroke in a 16-unit icon.
   var markLines = {
