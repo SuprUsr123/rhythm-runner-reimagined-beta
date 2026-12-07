@@ -82,7 +82,53 @@
     LEVEL.palette = {};
     Object.keys(basePalette).forEach(function (k) { LEVEL.palette[k] = basePalette[k]; });
   }
-  function resetRun() {
+  var practice = false, checkpoints = [], practiceInputs = [], rewindIndex = -1;
+  function updateCheckpointControls() {
+    document.getElementById('practice-controls').hidden = !practice;
+    document.getElementById('checkpoint-count').textContent = 'Checkpoints: ' + checkpoints.length;
+    document.getElementById('checkpoint-remove').disabled = !checkpoints.length;
+    setSettingButton('set-practice', practice, 'PRACTICE');
+  }
+  function savePracticeCheckpoint() {
+    if (!practice || (status !== 'play' && status !== 'paused') || !practiceInputs.length) return;
+    if (checkpoints[checkpoints.length - 1] === practiceInputs.length) return;
+    checkpoints.push(practiceInputs.length);
+    updateCheckpointControls();
+  }
+  function removePracticeCheckpoint() {
+    if (rewindIndex >= 0) return;
+    checkpoints.pop();
+    updateCheckpointControls();
+  }
+  // Replay fixed-step inputs so portals, moving groups and collected coins return
+  // to their checkpoint state together. Yield between batches on slower devices.
+  function rewindPractice() {
+    var deadline = performance.now() + 8;
+    status = 'play';
+    do {
+      var input = practiceInputs[rewindIndex++];
+      holding = !!(input & 1);
+      p.stopJumpUntilRelease = !!(input & 2);
+      if (p2) p2.stopJumpUntilRelease = !!(input & 4);
+      GS.setNoclip(!!(input & 8));
+      pressQueued = Math.floor(input / 16);
+      advanceFrame();
+    } while (status === 'play' && rewindIndex < practiceInputs.length && performance.now() < deadline);
+    GS.setNoclip(showNoclip);
+    if (status === 'play' && rewindIndex < practiceInputs.length) status = 'restoring';
+    else {
+      rewindIndex = -1;
+      releaseJump(); pressQueued = false;
+    }
+    dirty = true;
+  }
+  function resetRun(keepPractice) {
+    if (!keepPractice) {
+      practiceInputs.length = checkpoints.length = 0;
+      rewindIndex = -1;
+      holding = false; pressQueued = false;
+      updateCheckpointControls();
+    }
     restorePalette();
     mirAnim.animating = false; mirAnim.p = 0; mirAnim.to = 0;
     flyBand.on = false; flyBand.value = 0; flyBand.to = 0;
@@ -279,6 +325,11 @@
   function pressJump() {
     if (loadingSession || status === 'paused') return;
     if (status === 'ready') { resetRun(); status = 'play'; dirty = true; return; }
+    if (status === 'restoring') return;
+    if (status === 'dead' && practice && checkpoints.length) {
+      attempts++; practiceInputs.length = checkpoints[checkpoints.length - 1];
+      resetRun(true); rewindIndex = 0; status = 'restoring'; dirty = true; return;
+    }
     if (status === 'dead' || status === 'won') { attempts++; resetRun(); status = 'play'; dirty = true; return; }
     if (!holding) pressQueued = (pressQueued || 0) + 1;
     holding = true;
@@ -1260,6 +1311,10 @@
   // replaySteps is an optional debug-only list of input edges for each physics substep.
   function advanceFrame(replaySteps) {
     if (status !== 'play') return;
+    if (practice && rewindIndex < 0) {
+      practiceInputs.push((pressQueued || 0) * 16 + (showNoclip ? 8 : 0) +
+        (p2 && p2.stopJumpUntilRelease ? 4 : 0) + (p.stopJumpUntilRelease ? 2 : 0) + (holding ? 1 : 0));
+    }
     frameNo += timeWarp;
     if (p) {
       var fromX = lastTriggerX === null ? p.x : lastTriggerX;
@@ -1324,7 +1379,11 @@
       fallSpeedLowActive = lowFall;
     }
     updatePlayCamera(false, timeWarp);
-    prefetchAheadAssets();
+    if (rewindIndex < 0) {
+      prefetchAheadAssets();
+      if (practice && p.onGround && (!p2 || p2.onGround) &&
+          practiceInputs.length - (checkpoints[checkpoints.length - 1] || 0) >= 120) savePracticeCheckpoint();
+    }
     stepVisualAnims(FRAME_MS / 1000 * timeWarp);
     dirty = true;
     return stepsExecuted;
@@ -3680,7 +3739,7 @@
     ctx.strokeRect(CW - 262, 10, 250, 12);
     ctx.fillRect(CW - 260, 12, 246 * prog, 8);
     ctx.textAlign = 'right';
-    ctx.fillText('Attempt ' + attempts, CW - 12, 42);
+    ctx.fillText((practice ? 'Practice · ' : '') + 'Attempt ' + attempts, CW - 12, 42);
     if (showNoclip) { ctx.textAlign = 'left'; ctx.fillText('NOCLIP', 12, 42); }
     if (showPercent) {
       ctx.textAlign = 'center'; ctx.font = 'bold 15px Arial, sans-serif';
@@ -3690,8 +3749,9 @@
     ctx.textAlign = 'center';
     if (status === 'ready') box([LEVEL_NAME, 'Press to start. Then hold to jump or fly.']);
     else if (status === 'paused') box(['Paused', 'Press Resume to continue']);
-    else if (status === 'dead') box(['Crashed!', 'Tap to retry']);
-    else if (status === 'won') box(['Level complete!', 'Tap to play again']);
+    else if (status === 'restoring') box(['Restoring checkpoint']);
+    else if (status === 'dead') box(['Crashed!', practice && checkpoints.length ? 'Tap to retry from checkpoint' : 'Tap to retry']);
+    else if (status === 'won') box([practice ? 'Practice complete!' : 'Level complete!', 'Tap to play again']);
   }
 
   function box(lines) {
@@ -4095,6 +4155,7 @@
     acc += dtms;
     var frames = 0;
     try {
+      if (status === 'restoring' && activeTab === 'play') { rewindPractice(); acc = 0; }
       while (acc >= FRAME_MS && frames < 4 && !frozen && !loadingSession) { acc -= FRAME_MS; frames++; advanceFrame(); }
       if (loadingSession) { acc = 0; }
       else if (activeTab === 'edit') { panEditor(frames > 0 ? frames : 0.5); renderEdit(); }
@@ -4123,6 +4184,11 @@
     var tag = e.target && e.target.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     if (activeTab === 'play' && (k === 27 || k === 80) && !mod) { e.preventDefault(); if (!e.repeat) togglePause(); return; }
+    if (practice && activeTab === 'play' && !mod && (k === 90 || k === 88)) {
+      e.preventDefault();
+      if (!e.repeat) { if (k === 90) savePracticeCheckpoint(); else removePracticeCheckpoint(); }
+      return;
+    }
     if (k === 32 && activeTab === 'play') { e.preventDefault(); if (!e.repeat) pressJump(); return; }
     if (activeTab === 'play' && LEVEL.platformer && (k === 37 || k === 65 || k === 39 || k === 68)) { e.preventDefault(); if (k === 37 || k === 65) leftHeld = true; else rightHeld = true; return; }
     if (activeTab === 'edit') {
@@ -4247,6 +4313,13 @@
     click('btn-redo', redo);
     click('btn-clear', function () { beginStroke(); LEVEL.clear(); clearSelection(); endStroke(); levelIsDefault = false; dirty = true; flash('Cleared.'); });
     click('btn-reset', function () { loadLevel(levelIdx); flash('Restored ' + LEVELS[levelIdx].name + '.'); });
+    click('checkpoint-add', savePracticeCheckpoint);
+    click('checkpoint-remove', removePracticeCheckpoint);
+    click('set-practice', function () {
+      practice = !practice;
+      if (activeTab === 'play') { resetRun(); status = 'ready'; dirty = true; }
+      updateCheckpointControls();
+    });
     click('set-noclip', function () { showNoclip = !showNoclip; saveToggle('rr_noclip', showNoclip); });
     click('set-hitboxes', function () { showHitboxes = !showHitboxes; saveToggle('rr_hitboxes', showHitboxes); });
     click('set-clear-assets', function () { clearAssetCaches(); syncSettings(); });

@@ -36,8 +36,14 @@
       <button id="btn-zoom-out" type="button">ZOOM -</button>
       <button id="btn-zoom-in" type="button">ZOOM +</button>
     </div>
+    <div id="practice-controls" hidden>
+      <button id="checkpoint-add" type="button">SAVE CHECKPOINT (Z)</button>
+      <button id="checkpoint-remove" type="button">REMOVE LAST (X)</button>
+      <span id="checkpoint-count" aria-live="polite"></span>
+    </div>
     <details id="settings-panel"><summary>SETTINGS</summary>
     <div id="settings" role="group" aria-label="Settings">
+      <button id="set-practice" type="button" aria-pressed="false">PRACTICE: OFF</button>
       <button id="set-noclip" type="button" aria-pressed="false">NOCLIP: OFF</button>
       <button id="set-hitboxes" type="button" aria-pressed="false">HITBOXES: OFF</button>
       <button id="set-clear-assets" type="button">CLEAR ASSETS</button>
@@ -127,6 +133,6 @@
 <script src="assets/js/data/levels.js?v=5"></script>
 <script src="assets/js/data/decor.js?v=3"></script>
 <script src="assets/js/level-server.js?v=1"></script>
-<script src="assets/js/game.js?v=81"></script>
+<script src="assets/js/game.js?v=82"></script>
 </body>
 </html>
