@@ -394,10 +394,12 @@
     if (kind === 'mirrorOff') { if (pl === p) toggleMirror(false); return; }
     if (kind === 'teleport') {
       // reference: y snaps to the exit, velocity carries over, the player leaves the ground
-      // state behind, and the target is clamped to the fly ceiling of the current mode
+      // state behind. An exit outside the flight corridor starts a new corridor.
       if (r && r.teleportY !== null && r.teleportY !== undefined) {
         var ty = r.teleportY;
-        if (pl.flyCeil !== null && pl.flyCeil !== undefined && ty >= pl.flyCeil - pl.half - 0.5) ty = pl.flyCeil - pl.half - 0.5;
+        if (pl.flyCeil != null && pl.flyFloor != null && (ty > pl.flyCeil || ty < pl.flyFloor)) {
+          GS.setFlyBounds(pl, ty, pl.flyCeil - pl.flyFloor);
+        }
         if (Math.abs(ty - pl.y) > 0.001) { pl.onGround = false; pl.canJump = false; }
         pl.y = ty; pl.lastY = ty;
       }
@@ -810,6 +812,23 @@
         tw.prevX = px; tw.prevY = py; tw.prevCamX = cx; tw.prevCamY = cy;
         if (tw.t >= tw.dur) { s.bx += tw.dx + tw.lockDx; s.by += tw.dy + tw.lockDy; s.tweens.splice(j, 1); }
       }
+      if (s.followY) {
+        var follow = s.followY, params = follow.params, targetY = p.y;
+        follow.elapsed += frameScale / 60;
+        if (params.followDelay) {
+          var history = follow.history, time = follow.elapsed - params.followDelay;
+          history.push({ t: follow.elapsed, y: p.y });
+          while (history.length > 1 && history[1].t <= time) history.shift();
+          targetY = history[0].y;
+          if (history.length > 1 && time > history[0].t)
+            targetY += (history[1].y - targetY) * (time - history[0].t) / (history[1].t - history[0].t);
+        }
+        var delta = (targetY + params.followOffset - follow.center - s.by) * Math.min(1, frameScale * params.followSpeed);
+        var limit = params.followMax * frameScale;
+        s.by += limit ? Math.max(-limit, Math.min(limit, delta)) : delta;
+        if (params.dur && follow.elapsed >= params.dur) s.followY = null;
+        dynDirty = true;
+      }
       if (s.atw) {
         s.atw.t += frameScale;
         f = Math.min(1, s.atw.t / s.atw.dur);
@@ -850,6 +869,7 @@
     dynDirty = true;
     s.tweens.forEach(function (tw) { var f = easingSample(tw.easingType, tw.easingRate, Math.min(1, tw.t / tw.dur)); s.bx += tw.dx * f + (tw.lockDx || 0); s.by += tw.dy * f + (tw.lockDy || 0); });
     s.tweens = [];
+    s.followY = null;
     s.rotTweens = [];
     s.pulses = [];
     s.atw = null;
@@ -1031,6 +1051,9 @@
       lockX: !!p.lockX, lockY: !!p.lockY, lockCameraX: !!p.lockCameraX, lockCameraY: !!p.lockCameraY, lockDx: 0, lockDy: 0,
       prevX: playerNow() ? playerNow().x : 0, prevY: playerNow() ? playerNow().y : 0, prevCamX: camWorldX, prevCamY: playCamY / 2,
       dur: frames(p.dur), t: 0, easingType: p.easingType || 0, easingRate: p.easingRate === undefined ? 2 : p.easingRate });
+    else if (t.kind === 'followPlayerY') {
+      s.followY = { params: p, elapsed: 0, history: [], center: (groupCenterCache[g] || { y: 0 }).y };
+    }
     else if (t.kind === 'rotate') {
       var totalDeg = (p.degrees || 0) + ((p.times360 || 0) * 360);
       s.centerGroup = p.centerGroup || 0;
@@ -2690,22 +2713,37 @@
     return (RENDER_LAYER_DEPTH[layer] !== undefined ? RENDER_LAYER_DEPTH[layer] : 0) + order * 0.01;
   }
   var OBJ_STATIC_X = [], OBJ_GROUPED_X = [], OBJ_ALL_DEPTH = [], OBJ_SORTED_SRC = null, OBJ_SORTED_LEN = -1, OBJ_SORTED_REV = -1;
+  var lockedRenderGroups = [];
   var VISIBLE_BUFFER = [], visibleLo = NaN, visibleHi = NaN;
   var GROUP_VIS_MARGIN = 1200; // retain the prior trigger-movement safety range
   var STATIC_VIS_MARGIN = 180; // enough for the widest authored static footprints
   function rebuildSortedObjs() {
     var src = LEVEL.objs;
     OBJ_STATIC_X = []; OBJ_GROUPED_X = []; OBJ_ALL_DEPTH = src.slice();
+    var lockBuckets = {};
+    lockedRenderGroups = [];
+    src.forEach(function (o) {
+      if (o.id !== 901 || !o.p || !(o.p.lockX || o.p.lockCameraX) || lockBuckets[o.p.target]) return;
+      var bucket = { id: o.p.target, objects: [], cell: NaN };
+      lockBuckets[o.p.target] = bucket;
+      lockedRenderGroups.push(bucket);
+    });
     for (var i = 0; i < src.length; i++) {
       var o = src[i];
       o._renderIndex = i;
       o._renderDepth = objectRenderDepth(o);
       o._renderKey = Math.round((o._renderDepth + 1000) * 100) * 16777216 + i;
-      if (o.groups && o.groups.length) OBJ_GROUPED_X.push(o);
+      var bucket = null;
+      if (o.groups) {
+        for (var k = 0; k < o.groups.length && !bucket; k++) bucket = lockBuckets[o.groups[k]];
+      }
+      if (bucket) bucket.objects.push(o);
+      else if (o.groups && o.groups.length) OBJ_GROUPED_X.push(o);
       else OBJ_STATIC_X.push(o);
     }
     // x indexes are independent of draw order; the cached depth key is used only
     // after collecting the small candidate set for this frame.
+    lockedRenderGroups.forEach(function (bucket) { bucket.objects.sort(function (a, b) { return a.gx - b.gx; }); });
     OBJ_STATIC_X.sort(function (a, b) { return a.gx - b.gx || a._renderIndex - b._renderIndex; });
     OBJ_GROUPED_X.sort(function (a, b) { return a.gx - b.gx || a._renderIndex - b._renderIndex; });
     OBJ_ALL_DEPTH.sort(function (a, b) { return a._renderDepth - b._renderDepth || a._renderIndex - b._renderIndex; });
@@ -2755,12 +2793,20 @@
     var staticHalf = Math.sqrt(CW * CW + CH * CH) / (4 * Math.max(0.1, camZoom)) + STATIC_VIS_MARGIN;
     var staticLo = Math.floor((playerX - staticHalf) / CELL);
     var staticHi = Math.ceil((playerX + staticHalf) / CELL);
-    if (staticLo === visibleLo && staticHi === visibleHi) return VISIBLE_BUFFER;
+    var changed = false;
+    lockedRenderGroups.forEach(function (bucket) {
+      var cell = Math.floor(groupInfo([bucket.id]).dx / CELL);
+      if (cell !== bucket.cell) { changed = true; bucket.cell = cell; }
+    });
+    if (!changed && staticLo === visibleLo && staticHi === visibleHi) return VISIBLE_BUFFER;
     visibleLo = staticLo; visibleHi = staticHi; VISIBLE_BUFFER.length = 0;
     appendGXRange(OBJ_STATIC_X, staticLo, staticHi, VISIBLE_BUFFER);
     var groupLo = staticLo - GROUP_VIS_MARGIN / CELL;
     var groupHi = staticHi + GROUP_VIS_MARGIN / CELL;
     appendGXRange(OBJ_GROUPED_X, groupLo, groupHi, VISIBLE_BUFFER);
+    lockedRenderGroups.forEach(function (bucket) {
+      appendGXRange(bucket.objects, groupLo - bucket.cell, groupHi - bucket.cell, VISIBLE_BUFFER);
+    });
     // Stable tie-break preserves source order for objects with identical depth.
     // Reusing this array avoids a fresh slice/allocation on every animation frame.
     sortByRenderKey(VISIBLE_BUFFER);
@@ -2801,6 +2847,10 @@
     var pending = [], ids = {}, requests = 0;
     appendGXRange(OBJ_STATIC_X, lo, hi, pending);
     appendGXRange(OBJ_GROUPED_X, lo, hi, pending);
+    lockedRenderGroups.forEach(function (bucket) {
+      var shift = groupInfo([bucket.id]).dx / CELL;
+      appendGXRange(bucket.objects, lo - shift, hi - shift, pending);
+    });
     if (forward < 0) pending.reverse();
     for (var i = 0; i < pending.length && requests < 2; i++) {
       var o = pending[i], kind = kindFast(o);

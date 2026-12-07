@@ -524,8 +524,8 @@ var GameSim = (function () {
 
   // spider teleport (reference _findSpiderTeleportSurface): nearest solid in the gravity direction,
   // with the fly bounds ceiling / floor as the fallback surface
-  function spiderTeleport(p, lv, out) {
-    var goingUp = !p.flip;
+  function spiderTeleport(p, lv, out, goingUp) {
+    if (goingUp === undefined) goingUp = !p.flip;
     var xPad = Math.max(4.5, p.half - (p.mode === 'spider' ? (p.isMini ? 0.9 : 1) : 2.5));
     var surfacePad = xPad + 0.1; // small subpixel tolerance at surface edges
     var startY = p.y, best = null, i, s;
@@ -570,7 +570,7 @@ var GameSim = (function () {
         if (sy1 < lo || sy0 > hi) continue;
         if (!NOCLIP) { p.dead = true; out.died = true; try { if (typeof window !== 'undefined') window.__killer = { k: 'spider-path', id: s.id, x0: sx0, x1: sx1, y0: sy0, y1: sy1, startY: startY, targetY: landY }; } catch (e) { } return; }
       }
-      p.y = landY; p.lastY = landY;
+      p.y = landY; p.lastY = landY; p.onCeiling = goingUp;
       p.flip = goingUp;
       p.vy = 0; p.onGround = true; p.canJump = true; p.isJumping = false;
       startRotate(p, 1);
@@ -1182,7 +1182,7 @@ var GameSim = (function () {
           p.groundPressPending = false;
           p.orbHoldUsed = true;
           p.boostedThisStep = true;
-          if (o.id === 3004) spiderTeleport(p, lv, out);
+          if (o.id === 3004) spiderTeleport(p, lv, out, (Math.cos((o.rot || 0) * Math.PI / 180) >= 0) !== !!o.flipY);
           else applyOrb(p, o.id, o.rot);
           break;
         }
@@ -1649,7 +1649,7 @@ var GameSim = (function () {
   return {
     C: C, SPEED: SPEED, speedConsts: speedConsts, gdTrunc: gdTrunc,
     newPlayer: newPlayer, step: function (p, sub, input, lv) { var wasDead = !!p.dead; var r = stepInner(p, sub, input, lv); if (r && r.died && !wasDead && !p.__deathLogged && typeof window !== 'undefined' && window.__onDeath) { p.__deathLogged = true; try { window.__onDeath(p, r, lv); } catch (e) { } } return r; }, setMode: setMode, setSpeed: setSpeed,
-    setMini: setMini, setMirror: setMirror, flipGravity: flipGravity,
+    setFlyBounds: setFlyBounds, setMini: setMini, setMirror: setMirror, flipGravity: flipGravity,
     setNoclip: setNoclip,
     slerp2D: slerp2D, slopeY: slopeY, gravityPortal: gravityPortal, buildGrids: buildGrids, refreshDyn: refreshDyn
   };
