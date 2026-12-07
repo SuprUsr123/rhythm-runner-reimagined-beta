@@ -1569,6 +1569,12 @@
   }
   // reference registerColor: channels 1005-1007, blending-flagged channels and the legacy
   // 1002 line channel render additive
+  function applyObjectBlend(g, o) {
+    if (!chanAdditive(o)) return;
+    // GDClone weights additive color by the square of the object opacity.
+    g.globalAlpha *= g.globalAlpha;
+    g.globalCompositeOperation = 'lighter';
+  }
   function chanAdditive(o) {
     var ch = o.col || defChannel(o.id);
     if (isAdditive(o.id)) return true;
@@ -2048,7 +2054,7 @@
         var derived = childName.replace('_001.png', '_glow_001.png');
         if (derived !== childName && FRAMES[derived]) glowName = derived;
       }
-      if (glowName && FRAMES[glowName] && FRAMES[glowName][3] && FRAMES[glowName][4] && !FRAMES[glowName][9] && sheetImage(FRAMES[glowName][0])) {
+      if (!o.noGlow && glowName && FRAMES[glowName] && FRAMES[glowName][3] && FRAMES[glowName][4] && !FRAMES[glowName][9] && sheetImage(FRAMES[glowName][0])) {
         var cgf = FRAMES[glowName];
         var cgp = framePlacement(cgf, kx, ky, SPRITE_UNIT);
         // reference _addGlowSprite: the child glow uses the child def's literal tint when it
@@ -2110,13 +2116,12 @@
       var mFlip0 = mirP0 >= 0.5 ? -1 : 1;
       g.save();
       g.globalAlpha = ga0 * (alpha || 1);
-      if (chanAdditive(o)) g.globalCompositeOperation = 'lighter';
+      applyObjectBlend(g, o);
       g.translate(C0.x, C0.y);
       if (o.rot || rotationExtra) g.rotate(mFlip0 * ((o.rot || 0) * Math.PI / 180 + (rotationExtra || 0)));
       if (o.warp) applyAxisWarp(g, o.warp * mFlip0);
       if ((o.flipX ? -1 : 1) * mFlip0 < 0) g.scale(-1, 1);
       if (o.flipY) g.scale(1, -1);
-      if (o.scale !== undefined && isFinite(o.scale) && o.scale > 0 && o.scale !== 1) g.scale(o.scale, o.scale);
       if (slopeGlow) {
         var run = fp0.w, rise = fp0.h;
         g.scale(osx, osy);
@@ -2170,7 +2175,7 @@
     if (overlayChannel <= 0) overlayChannel = 2;
     var overlayColor = pulseTint || (canColor(o.id) ? objectChannelColor(overlayChannel, o.detailHsv) : null);
     if (black && !canColor(o.id)) { overlayColor = null; }
-    var src = null, tintCol = null, glowOff = false;
+    var src = null, tintCol = null, glowOff = !!o.noGlow;
     // reference _applyChannelTint: a black-default object that cannot be coloured stays BLACK no
     // matter what (the pulse tint must not repaint it either). Colourable black objects stay
     // black until their channel actually carries a colour.
@@ -2204,7 +2209,7 @@
       var dPx = Math.abs(2 * (cx - p.x));
       g.globalAlpha *= Math.max(0, Math.min(1, dPx / fadeD));
     }
-    if (chanAdditive(o)) g.globalCompositeOperation = 'lighter';
+    applyObjectBlend(g, o);
     g.translate(C.x, C.y);
     // reference _mirrorTransformObjects: past halfway the sprite mirrors (scaleX negates, rotation negates)
     var mirFlip = mirP >= 0.5 ? -1 : 1;
@@ -2212,7 +2217,6 @@
     if (o.warp) applyAxisWarp(g, o.warp * mirFlip);
     if ((o.flipX ? -1 : 1) * mirFlip < 0) g.scale(-1, 1);
     if (o.flipY) g.scale(1, -1);
-    if (o.scale !== undefined && isFinite(o.scale) && o.scale > 0 && o.scale !== 1) g.scale(o.scale, o.scale);
     var isRingType = typeof defType === 'function' && defType(o.id) === 'r';
     if (isRingType) g.scale(0.75, 0.75); // Web Dashers applies setScale(0.75) to every ring
     var dx = place.x - dw / 2, dy = place.y - dh / 2;

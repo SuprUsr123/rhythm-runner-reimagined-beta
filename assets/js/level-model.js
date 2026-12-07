@@ -706,6 +706,7 @@ var LevelModel = (function () {
       if (o.flipX) s += ',4,1';
       if (o.flipY) s += ',5,1';
       if (o.rot) s += ',6,' + o.rot;
+      if (o.noGlow) s += ',96,1';
       if (o.warp) s += ',131,' + ((o.rot || 0) - o.warp / 2) + ',132,' + ((o.rot || 0) + o.warp / 2);
       if (o.baseHsv) s += ',41,1,43,' + o.baseHsv.raw;
       if (o.detailHsv) s += ',42,1,44,' + o.detailHsv.raw;
@@ -924,6 +925,7 @@ var LevelModel = (function () {
       var scaleYv = d.k129 !== undefined ? parseFloat(d.k129) : uniScale;
       if (isFinite(scaleXv) && scaleXv !== 0 && Math.abs(scaleXv) !== 1) rec.sx = Math.abs(scaleXv);
       if (isFinite(scaleYv) && scaleYv !== 0 && Math.abs(scaleYv) !== 1) rec.sy = Math.abs(scaleYv);
+      if (d.k96 === '1') rec.noGlow = true;
       if (d.k135 === '1') rec.hidden = true;       // reference: the sprite is hidden (the collider stays)
       if (d.k121 === '1') rec.noTouch = true;      // reference: no collider
       if (d.k43) rec.baseHsv = objectHsv(d.k43);
