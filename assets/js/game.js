@@ -1552,11 +1552,20 @@
     var a = CHANNEL_ALPHA[ch];
     return a === undefined ? 1 : a;
   }
+  function objectChannelColor(ch, hsv) {
+    var color = channelColor(ch);
+    if (!hsv) return color;
+    if (hsv.lastColor === color) return hsv.lastTint;
+    var rgb = rgbParts(color);
+    hsv.lastColor = color;
+    hsv.lastTint = rgb ? rgbStr(applyChannelHsv(rgb, hsv)) : color;
+    return hsv.lastTint;
+  }
   function chanColor(o) {
     if (MONO || !LEVEL.palette) return null;
     var ch = o.col || defChannel(o.id);
-    if (!ch || ch === 1000 || ch === 1001) return null;   // bg / ground come from their own header channels
-    return channelColor(ch);
+    if (!ch && !o.baseHsv) return null;
+    return objectChannelColor(ch || 1011, o.baseHsv);
   }
   // reference registerColor: channels 1005-1007, blending-flagged channels and the legacy
   // 1002 line channel render additive
@@ -1997,7 +2006,7 @@
         var chMode = k.length > 11 ? k[11] : 0;
         var childCol = null;
         if (canColor(o.id)) {
-          if (chMode === 1) childCol = channelColor(o.col2 || objectMeta(o.id).detailChannel || 2);
+          if (chMode === 1) childCol = objectChannelColor(o.col2 || objectMeta(o.id).detailChannel || 2, o.detailHsv);
           else if (chMode > 1) childCol = channelColor(chMode);
           else childCol = col;
         }
@@ -2159,7 +2168,7 @@
     var overlayFrame = overlayName && overlayName !== name ? FRAMES[overlayName] : null;
     var overlayChannel = o.col2 || meta.detailChannel || 2;
     if (overlayChannel <= 0) overlayChannel = 2;
-    var overlayColor = pulseTint || (canColor(o.id) ? channelColor(overlayChannel) : null);
+    var overlayColor = pulseTint || (canColor(o.id) ? objectChannelColor(overlayChannel, o.detailHsv) : null);
     if (black && !canColor(o.id)) { overlayColor = null; }
     var src = null, tintCol = null, glowOff = false;
     // reference _applyChannelTint: a black-default object that cannot be coloured stays BLACK no
@@ -2282,7 +2291,7 @@
     // tint-0 child frames are already represented by OBJ_CHILDREN in current Web Dashers data;
     // retain only any legacy entries that are not present in the child list.
     if (kids) {
-      var kidCol = pulseTint || channelColor(o.col2 || 2) || '#000';   // detail channel (key 22); default black
+      var kidCol = pulseTint || objectChannelColor(o.col2 || 2, o.detailHsv) || '#000';   // detail channel (key 22); default black
       var legacyKey = String(o.id), legacyKids = LEGACY_CHILD_CACHE[legacyKey];
       if (!legacyKids) {
         legacyKids = [];
@@ -3000,7 +3009,7 @@
     var kids = OBJ_CHILDREN[o.id] || [];
     var detailTags = BEAST_DETAIL_TAGS[o.id] || [];
     var eye = BEAST_EYE[o.id];
-    var mainCol = chanColor(o), detailCol = channelColor(o.col2 > 0 ? o.col2 : 1011);
+    var mainCol = chanColor(o), detailCol = objectChannelColor(o.col2 > 0 ? o.col2 : 1011, o.detailHsv);
     BEAST_LAYERS.length = 0;
     for (var i = 0; i < sprites.length; i++) {
       var sp = sprites[i], tex = sp[1];

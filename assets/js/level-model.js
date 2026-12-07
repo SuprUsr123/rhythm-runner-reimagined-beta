@@ -707,6 +707,8 @@ var LevelModel = (function () {
       if (o.flipY) s += ',5,1';
       if (o.rot) s += ',6,' + o.rot;
       if (o.warp) s += ',131,' + ((o.rot || 0) - o.warp / 2) + ',132,' + ((o.rot || 0) + o.warp / 2);
+      if (o.baseHsv) s += ',41,1,43,' + o.baseHsv.raw;
+      if (o.detailHsv) s += ',42,1,44,' + o.detailHsv.raw;
       if (o.col) s += ',21,' + o.col;
       if (o.col2) s += ',22,' + o.col2;
       if (o.scale !== undefined && o.scale !== 1) s += ',32,' + o.scale;
@@ -826,6 +828,13 @@ var LevelModel = (function () {
   // decoded level string -> model. Unknown ids are dropped and counted in `skipped`.
   function fromDecoded(decoded, opts) {
     var convertDeco = !(opts && opts.convertDeco === false);
+    var hsvMods = Object.create(null);
+    function objectHsv(raw) {
+      if (hsvMods[raw]) return hsvMods[raw];
+      var fields = raw.split('a'), h = Number(fields[0]), s = Number(fields[1]), v = Number(fields[2]);
+      if (!isFinite(h) || !isFinite(s) || !isFinite(v)) return null;
+      return hsvMods[raw] = { h: h, s: s, v: v, sAdd: fields[3] === '1', vAdd: fields[4] === '1', raw: raw };
+    }
     var parts = decoded.split(';'), objs = [], skipped = {}, n = 0, converted = 0;
     // colour channels from the header (kS29 = channel 1, kS30 = channel 2, ...), e.g. kS29,1_40_2_62_3_255
     var LEGACY_HEADER = { 29: 1000, 30: 1001, 31: 1002, 32: 1004, 33: 1, 34: 2, 35: 3, 36: 4, 37: 1003 };
@@ -917,6 +926,8 @@ var LevelModel = (function () {
       if (isFinite(scaleYv) && scaleYv !== 0 && Math.abs(scaleYv) !== 1) rec.sy = Math.abs(scaleYv);
       if (d.k135 === '1') rec.hidden = true;       // reference: the sprite is hidden (the collider stays)
       if (d.k121 === '1') rec.noTouch = true;      // reference: no collider
+      if (d.k43) rec.baseHsv = objectHsv(d.k43);
+      if (d.k44) rec.detailHsv = objectHsv(d.k44);
       if (d.k21) rec.col = parseInt(d.k21, 10) || 0;      // base colour channel
       if (d.k22) rec.col2 = parseInt(d.k22, 10) || 0;     // detail colour channel (reference detailChannel)
       // legacy 1.9 colour key k19 maps to a modern channel and clears the detail channel
