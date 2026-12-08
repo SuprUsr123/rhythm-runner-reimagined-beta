@@ -815,8 +815,8 @@ var LevelModel = (function () {
     if (level.groundId !== undefined && level.groundId !== null) header.push('kA7,' + (parseInt(level.groundId, 10) || 1));
     if (level.startSpeedKey) header.push('kA4,' + level.startSpeedKey);
     if (level.platformer) header.push('kA22,1');
-    header.push('kS1');
-    return header.join(';') + ';' + gdObjects(level) + ';';
+    if (!header.length) header.push('kA22,0');
+    return header.join(',') + ';' + gdObjects(level) + ';';
   }
 
   var NO_GROUPS = [];
@@ -851,7 +851,7 @@ var LevelModel = (function () {
     // Channel ids stay the raw GD ids (1000 BG, 1001 G1, 1002 line, 1003 obj2, 1004 obj,
     // 1005/1006 legacy P1/P2, 1/2 the 2.2 P1/P2, ...): remapping 1005 onto 1 would let the
     // legacy green entry overwrite the real P1 colour (Fingerdash: 1 = dark red, 1005 = green).
-    var ks38 = decoded.match(/kS38,([^;]*)/);
+    var ks38 = decoded.match(/kS38,([^,;]*)/);
     if (ks38) {
       var chans = {};
       ks38[1].split('|').forEach(function (entry) {
@@ -1139,7 +1139,11 @@ var LevelModel = (function () {
     clean.palette = palette;
     clean.blendHeader = blendHeader;
     clean.paletteCopies = paletteCopies; clean.paletteOpacity = paletteOpacity;
-    clean.platformer = /(?:^|;)kA22,1(?:;|$)/.test(decoded);
+    // Older Rhythm Runner exports placed each header entry in its own section.
+    for (var hi = 0; hi < parts.length && /^k/.test(parts[hi]); hi++) {
+      var mode = parts[hi].match(/(?:^|,)kA22,([01])(?:,|$)/);
+      if (mode) clean.platformer = mode[1] === '1';
+    }
     // background / ground texture selection (reference getBackgroundDisplayId / getGroundTextureId:
     // kA6/kA7 <= 1 mean texture 1) — consumed by the renderer's tiled bg / ground
     var a6 = decoded.match(/kA6,(\d+)/), a7 = decoded.match(/kA7,(\d+)/);

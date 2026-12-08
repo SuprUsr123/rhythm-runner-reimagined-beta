@@ -112,13 +112,15 @@
       p.stopJumpUntilRelease = !!(input & 2);
       if (p2) p2.stopJumpUntilRelease = !!(input & 4);
       GS.setNoclip(!!(input & 8));
-      pressQueued = Math.floor(input / 16);
+      leftHeld = !!(input & 16); rightHeld = !!(input & 32);
+      pressQueued = Math.floor(input / 64);
       advanceFrame();
     } while (status === 'play' && rewindIndex < practiceInputs.length && performance.now() < deadline);
     GS.setNoclip(showNoclip);
     if (status === 'play' && rewindIndex < practiceInputs.length) status = 'restoring';
     else {
       rewindIndex = -1;
+      leftHeld = rightHeld = false;
       releaseJump(); pressQueued = false;
     }
     dirty = true;
@@ -170,7 +172,7 @@
     session.cleanup.forEach(function (fn) { fn(); });
     loadingSession = null;
     document.getElementById('asset-loader').hidden = true;
-    LEVEL = level; LEVEL.platformer = false;
+    LEVEL = level;
     levelIdx = session.index; LEVEL_NAME = session.name;
     levelIsDefault = false; levelSelected = true;
     snapshotPalette(); markLevel(); attempts = 1; status = 'ready';
@@ -1336,7 +1338,7 @@
   function advanceFrame(replaySteps) {
     if (status !== 'play') return;
     if (practice && rewindIndex < 0) {
-      practiceInputs.push((pressQueued || 0) * 16 + (showNoclip ? 8 : 0) +
+      practiceInputs.push((pressQueued || 0) * 64 + (leftHeld ? 16 : 0) + (rightHeld ? 32 : 0) + (showNoclip ? 8 : 0) +
         (p2 && p2.stopJumpUntilRelease ? 4 : 0) + (p.stopJumpUntilRelease ? 2 : 0) + (holding ? 1 : 0));
     }
     frameNo += timeWarp;
@@ -3811,7 +3813,7 @@
       ctx.font = '15px Arial, sans-serif';
     }
     ctx.textAlign = 'center';
-    if (status === 'ready') box([LEVEL_NAME, 'Press to start. Then hold to jump or fly.']);
+    if (status === 'ready') box([LEVEL_NAME, LEVEL.platformer ? 'Press to start. Move with A/D or arrows. Space jumps.' : 'Press to start. Then hold to jump or fly.']);
     else if (status === 'paused') box(['Paused', 'Press Resume to continue']);
     else if (status === 'restoring') box(['Restoring checkpoint']);
     else if (status === 'dead') box(['Crashed!', practice && checkpoints.length ? 'Tap to retry from checkpoint' : 'Tap to retry']);
@@ -4156,7 +4158,6 @@
       var res = LevelModel.importText(text, { convertDeco: !!(document.getElementById('deco-convert') && document.getElementById('deco-convert').checked) });
       releaseLevelAssets();
       LEVEL = res.level;
-      LEVEL.platformer = false;
       levelSelected = true;
       levelIsDefault = false;
         clearSelection(); undoStack = []; redoStack = [];
@@ -4202,6 +4203,7 @@
     if (controls.parentNode !== host) host.appendChild(controls);
     if (name === 'levels') renderLevelList();
     if (name === 'play' && !levelSelected) { setTab('levels'); return; }
+    document.getElementById('platform-controls').hidden = name !== 'play' || !LEVEL.platformer;
     if (name === 'play') { resetRun(); status = 'ready'; }
     dirty = true;
   }
@@ -4283,6 +4285,7 @@
     if (!el) return;
     el.onmousedown = down; el.onmouseup = up || function () {}; el.onmouseleave = up || function () {};
     el.addEventListener('touchstart', function (e) { e.preventDefault(); down(); }, { passive: false });
+    el.addEventListener('touchcancel', function () { if (up) up(); });
     el.addEventListener('touchend', function (e) { e.preventDefault(); if (up) up(); }, { passive: false });
   }
   function click(id, fn) { var el = document.getElementById(id); if (el) el.onclick = fn; }
@@ -4321,6 +4324,9 @@
     game.addEventListener('touchstart', function (e) { e.preventDefault(); if (activeTab === 'play') pressJump(); }, { passive: false });
     game.addEventListener('touchend', function (e) { e.preventDefault(); releaseJump(); }, { passive: false });
     bind('hold', pressJump, releaseJump);
+    bind('move-left', function () { leftHeld = true; }, function () { leftHeld = false; });
+    bind('move-right', function () { rightHeld = true; }, function () { rightHeld = false; });
+    window.addEventListener('blur', function () { leftHeld = rightHeld = false; releaseJump(); });
 
     var ed = document.getElementById('editor');
     ed.onmousedown = function (e) { beginEditPointer(e.clientX, e.clientY, e.button, e.shiftKey); };
@@ -4355,7 +4361,7 @@
     click('btn-level', function () { setTab('levels'); });
     click('btn-zoom-in', function () { zoom = Math.min(2.5, zoom * 1.15); dirty = true; });
     click('btn-zoom-out', function () { zoom = Math.max(0.4, zoom / 1.15); dirty = true; });
-    click('btn-test', function () { levelSelected = true; LEVEL.platformer = false; prepareCurrentPlay(); });
+    click('btn-test', function () { levelSelected = true; prepareCurrentPlay(); });
     click('btn-import', function () { doImport(io.value); });
     click('btn-export-code', function () { ioSetText(LevelModel.serialize(LEVEL)); flash('Level code. Copy it to save.'); });
     click('btn-export-z', function () { ioSetText(LevelModel.exportLevelString(LEVEL)); flash('Compressed level string. Paste it into Import later.'); });
@@ -4441,7 +4447,7 @@
       camState: function () { return { zoom: camZoom, offX: camOffX, offY: camOffY, locked: camLocked, camX: camWorldX, camY: playCamY, angle: camAngle, edge: Object.assign({}, cameraEdges), freeMode: freeCameraMode, dirSign: playerNow() ? playerNow().dirSign : 1 }; },
       fxState: function () { return Object.assign({}, fx, { tweens: fxTweens.length }); },
       emitGameplayEvent: emitGameplayEvent, getCheckpoint: function () { return checkpointState ? Object.assign({}, checkpointState) : null; },
-      getLevel: function () { return LEVEL; }, setLevel: function (l) { releaseLevelAssets(); LEVEL = l; LEVEL.platformer = false; levelSelected = true; levelIsDefault = false; snapshotPalette(); },
+      getLevel: function () { return LEVEL; }, setLevel: function (l) { releaseLevelAssets(); LEVEL = l; levelSelected = true; levelIsDefault = false; snapshotPalette(); },
       // test hook: read/park the play camera Y (screen px, reference _cameraY semantics)
       getCamY: function () { return playCamY; }, setCamY: function (v) { playCamY = v; dirty = true; },
       // test hook: mirror flip progress and fly band state (reference _mirrorP / _groundTargetValue)
