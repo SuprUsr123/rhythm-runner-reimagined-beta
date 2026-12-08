@@ -83,6 +83,7 @@
     LEVEL.palette = {};
     Object.keys(basePalette).forEach(function (k) { LEVEL.palette[k] = basePalette[k]; });
   }
+  var autoTriggers = false, autoTriggerX = 0;
   var practice = false, checkpoints = [], practiceInputs = [], rewindIndex = -1;
   function updateCheckpointControls() {
     document.getElementById('practice-controls').hidden = !practice;
@@ -132,6 +133,7 @@
       holding = false; pressQueued = false;
       updateCheckpointControls();
     }
+    autoTriggerX = LEVEL.sim().startX || 0;
     restorePalette();
     mirAnim.animating = false; mirAnim.p = 0; mirAnim.to = 0;
     flyBand.on = false; flyBand.value = 0; flyBand.to = 0;
@@ -1150,7 +1152,7 @@
       var rev = !!chRev[chActive], sideways = !!p.sideways;
       // Channel cursor is world-X normally and world-Y in sideways gameplay,
       // matching Web Dashers' playerWorldX/playerY and trigger x/y coordinates.
-      var pos = sideways ? p.y : p.x, threshold = sideways ? et.y : et.x;
+      var pos = sideways ? p.y : (autoTriggers && LEVEL.platformer ? autoTriggerX : p.x), threshold = sideways ? et.y : et.x;
       if (rev ? threshold < pos : pos < threshold) return;
       chIdx[chActive] = idx + 1;
       fireTriggerAt(e.i);
@@ -1347,6 +1349,11 @@
       // Positional triggers are crossed along the actual world-X displacement. dirSign is only the intended horizontal travel direction; rotate-gameplay can move the player in a different world axis while gravity/collisions still change X. Using dirSign here drops camera exits, zoom resets, and colour triggers during those transitions.
       triggerSweep = { from: fromX, to: p.x, y: p.y, dir: p.x > fromX ? 1 : (p.x < fromX ? -1 : 0) };
     } else triggerSweep = null;
+    if (autoTriggers && LEVEL.platformer && triggerSweep) {
+      var autoFrom = autoTriggerX;
+      autoTriggerX += GS.SPEED.ONE * 0.9 * timeWarp;
+      triggerSweep = { from: autoFrom, to: autoTriggerX, y: p.y, dir: 1 };
+    }
     processTriggers();
     processColourTriggers();
     if (p) lastTriggerX = p.x;       // teleport triggers can relocate the player during this sweep
@@ -4388,6 +4395,11 @@
     click('btn-reset', function () { loadLevel(levelIdx); flash('Restored ' + LEVELS[levelIdx].name + '.'); });
     click('checkpoint-add', savePracticeCheckpoint);
     click('checkpoint-remove', removePracticeCheckpoint);
+    click('set-auto-triggers', function () {
+      autoTriggers = !autoTriggers;
+      setSettingButton('set-auto-triggers', autoTriggers, 'AUTO TRIGGERS');
+      if (activeTab === 'play') { resetRun(); status = 'ready'; dirty = true; }
+    });
     click('set-practice', function () {
       practice = !practice;
       if (activeTab === 'play') { resetRun(); status = 'ready'; dirty = true; }
