@@ -2047,7 +2047,10 @@
       // translate-then-rotate left every rotated child stuck at the unrotated offset,
       // collapsing 4-blade saws into one corner of their box (HF gear corruption).
       if (childSpin) g.rotate(childSpin);
-      if (k.length > 9 && k[9]) g.rotate(k[9] * Math.PI / 180);   // reference childDef.rot
+      if (o.id >= 1839 && o.id <= 1842) {
+        if (i === 1 || i === 2) g.scale(-1, 1);
+        if (i === 2 || i === 3) g.scale(1, -1);
+      } else if (k.length > 9 && k[9]) g.rotate(k[9] * Math.PI / 180);   // reference childDef.rot
       g.translate(cp.x, cp.y);
       // reference child glow: children whose def (or whose parent's def) carries glow get
       // an additive glow sprite behind them at 0.425 alpha, tinted like the child
