@@ -1552,8 +1552,6 @@
     if (ch === 1009) return groundColor();     // ground copy
     if (ch === 1010) return '#000000';         // black channel when unset
     if (ch === 1011) return '#ffffff';         // white channel when unset
-    if (ch === 1) return ICON_MAIN;            // reference _getBaseColor(1) = mainColor
-    if (ch === 2) return ICON_SEC;             // reference _getBaseColor(2) = secondaryColor
     return '#ffffff';                          // unset channels default white
   }
   function channelAlphaOf(ch) {
