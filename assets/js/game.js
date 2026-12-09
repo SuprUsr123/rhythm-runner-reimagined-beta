@@ -123,6 +123,7 @@
       rewindIndex = -1;
       leftHeld = rightHeld = false;
       releaseJump(); pressQueued = false;
+      if (status === 'play') status = 'checkpoint-ready';
     }
     dirty = true;
   }
@@ -331,6 +332,9 @@
     if (loadingSession || status === 'paused') return;
     if (status === 'ready') { resetRun(); status = 'play'; dirty = true; return; }
     if (status === 'restoring') return;
+    if (status === 'checkpoint-ready') {
+      status = 'play'; pressQueued = 1; holding = true; dirty = true; return;
+    }
     if (status === 'dead' && practice && checkpoints.length) {
       attempts++; practiceInputs.length = checkpoints[checkpoints.length - 1];
       resetRun(true); rewindIndex = 0; status = 'restoring'; dirty = true; return;
@@ -3823,7 +3827,7 @@
     ctx.textAlign = 'center';
     if (status === 'ready') box([LEVEL_NAME, LEVEL.platformer ? 'Press to start. Move with A/D or arrows. Space jumps.' : 'Press to start. Then hold to jump or fly.']);
     else if (status === 'paused') box(['Paused', 'Press Resume to continue']);
-    else if (status === 'restoring') box(['Restoring checkpoint']);
+    else if (status === 'checkpoint-ready') box(['Checkpoint', 'Press to resume and jump']);
     else if (status === 'dead') box(['Crashed!', practice && checkpoints.length ? 'Tap to retry from checkpoint' : 'Tap to retry']);
     else if (status === 'won') box([practice ? 'Practice complete!' : 'Level complete!', 'Tap to play again']);
   }
@@ -4224,7 +4228,7 @@
     var dtms = Math.min(100, now - lastNow);
     lastNow = now;
     if (lastAnim === null) lastAnim = now;
-    if (status !== 'paused') ANIM_MS += now - lastAnim;
+    if (status !== 'paused' && status !== 'checkpoint-ready' && status !== 'restoring') ANIM_MS += now - lastAnim;
     lastAnim = now;
     acc += dtms;
     var frames = 0;
@@ -4233,7 +4237,14 @@
       while (acc >= FRAME_MS && frames < 4 && !frozen && !loadingSession) { acc -= FRAME_MS; frames++; advanceFrame(); }
       if (loadingSession) { acc = 0; }
       else if (activeTab === 'edit') { panEditor(frames > 0 ? frames : 0.5); renderEdit(); }
-      else if (activeTab === 'play' && (dirty || status === 'play')) { renderPlay(); dirty = false; }
+      else if (activeTab === 'play' && (dirty || status === 'play')) {
+        if (status === 'restoring') {
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, CW, CH);
+          box(['Restoring checkpoint']);
+        } else renderPlay();
+        dirty = false;
+      }
       syncPauseButton();
     } catch (err) {
       // log each distinct failure once and keep the loop alive (the next frame re-renders)
