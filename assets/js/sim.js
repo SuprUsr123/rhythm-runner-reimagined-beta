@@ -1182,7 +1182,10 @@ var GameSim = (function () {
           p.groundPressPending = false;
           p.orbHoldUsed = true;
           p.boostedThisStep = true;
-          if (o.id === 3004) spiderTeleport(p, lv, out, (Math.cos((o.rot || 0) * Math.PI / 180) >= 0) !== !!o.flipY);
+          if (o.id === 3004) {
+            spiderTeleport(p, lv, out, (Math.cos((o.rot || 0) * Math.PI / 180) >= 0) !== !!o.flipY);
+            p.stopJumpUntilRelease = true;
+          }
           else applyOrb(p, o.id, o.rot);
           break;
         }
