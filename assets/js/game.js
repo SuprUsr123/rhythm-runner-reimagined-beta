@@ -4230,13 +4230,17 @@
     if (lastAnim === null) lastAnim = now;
     if (status !== 'paused' && status !== 'checkpoint-ready' && status !== 'restoring') ANIM_MS += now - lastAnim;
     lastAnim = now;
-    acc += dtms;
+    if (activeTab === 'play' && status === 'play' && !frozen && !loadingSession) acc += dtms;
+    else acc = 0;
     var frames = 0;
     try {
       if (status === 'restoring' && activeTab === 'play') { rewindPractice(); acc = 0; }
       while (acc >= FRAME_MS && frames < 4 && !frozen && !loadingSession) { acc -= FRAME_MS; frames++; advanceFrame(); }
       if (loadingSession) { acc = 0; }
-      else if (activeTab === 'edit') { panEditor(frames > 0 ? frames : 0.5); renderEdit(); }
+      else if (activeTab === 'edit') {
+        panEditor(dtms / FRAME_MS);
+        if (dirty) { renderEdit(); dirty = false; }
+      }
       else if (activeTab === 'play' && (dirty || status === 'play')) {
         if (status === 'restoring') {
           ctx.setTransform(1, 0, 0, 1, 0, 0);
