@@ -953,8 +953,10 @@
     return true;
   }
 
+  var playerHidden = false;
   function fireTrigger(t) {
     var p = t.p, g = p.target;
+    if (t.kind === 'playerVisibility') { playerHidden = t.id === 1612; return; }
     if (t.kind === 'pickup') {
       if (!p.itemId) return;
       var oldCount = itemCounts[p.itemId] || 0;
@@ -1078,6 +1080,7 @@
   // Positional triggers fire as the player passes them. Spawn triggers queue their target
   // group, whose explicitly spawn-triggered members fire after the specified delay.
   function startTriggers() {
+    playerHidden = false;
     groupState = {}; trigFired = {}; groupQueue = []; frameNo = 0; dynDirty = true; channelPulses = []; itemCounts = {}; armedCounts = [];
     timeWarp = 1; lastTriggerX = null; triggerSweep = null; trigTouching = {};
     p1GravityScale = 1; p2GravityScale = 1;
@@ -2367,9 +2370,7 @@
   }
 
   // GD 2.2 text object (914): the k31 string centred on the object, tinted via its colour channel
-  function drawTextObj(g, toS, o, rotationExtra, pulseTint) {
-    var fp = footFast(o);
-    var cx = o.gx * 30 + fp.w * 30 / 2, cy = o.gy * 30 + fp.h * 30 / 2;
+  function drawTextObj(g, toS, o, cx, cy, rotationExtra, pulseTint) {
     var size = Math.max(6, Math.round(18 * (o.scale || 1)));
     var C = toS(cx, cy);
     var O = toS(cx + 1, cy + 1), Z = toS(cx, cy);
@@ -2577,7 +2578,7 @@
       }
       if (window.RR_TIER === 'none' && drawPlainObject(g, o, kind, a, b, rotationExtra)) continue;
       if (BEAST_KEYS[o.id]) { drawBeast(g, toS, o, x0, y1); g.globalAlpha = 1; continue; }
-      if (kind === 'text') { drawTextObj(g, toS, o, rotationExtra, pulseTint); g.globalAlpha = 1; continue; }
+      if (kind === 'text') { drawTextObj(g, toS, o, (x0 + x1) / 2, (y0 + y1) / 2, rotationExtra, pulseTint); g.globalAlpha = 1; continue; }
       if (kind === 'decor') {
         if (!drawSpriteObj(g, toS, o, x0, y1, 1, rotationExtra, pulseTint)) drawDecor(g, toS, o, x0, y0, rotationExtra, pulseTint);
       } else if (kind === 'solid') {
@@ -3799,8 +3800,10 @@
     }
     if (!drewTex) { ctx.fillStyle = bgColor(); ctx.fillRect(view.x, view.y, view.w, view.h); }
     drawWorld(ctx, playToS, 2, true, view);
-    drawPlayerView(ctx, playToS, 2 * camZoom, p, false);
-    if (p2) drawPlayerView(ctx, playToS, 2 * camZoom, p2, true);
+    if (!playerHidden) {
+      drawPlayerView(ctx, playToS, 2 * camZoom, p, false);
+      if (p2) drawPlayerView(ctx, playToS, 2 * camZoom, p2, true);
+    }
     if (showHitboxes) drawHitboxes(LEVEL.sim());
     applyPostFX(ctx, playToS);
     ctx.restore();

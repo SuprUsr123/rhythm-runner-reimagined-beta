@@ -250,7 +250,7 @@ var LevelModel = (function () {
   // GD 2.2 Force Blocks are invisible gameplay colliders (not editor-only triggers).
   // 2069 is the original Force Block; 3645 is the newer variant.
   var FORCE_BLOCK = { 2069: true, 3645: true };
-  var TRIG = { 1814: 'followPlayerY', 1049: 'toggle', 1007: 'alpha', 901: 'move', 1616: 'stop', 1268: 'spawn', 1006: 'pulse', 1346: 'rotate', 1817: 'pickup', 1611: 'count', 1811: 'instantCount', 1913: 'zoom', 1914: 'static', 1916: 'camoffset', 2900: 'rotategp', 2015: 'camrot', 1917: 'reverse', 1932: 'playerControl', 1935: 'timewarp', 2062: 'cameraEdge', 2066: 'gravity', 2925: 'cameraMode', 3022: 'teleport', 3600: 'end', 3604: 'event' };
+  var TRIG = { 1612: 'playerVisibility', 1613: 'playerVisibility', 1814: 'followPlayerY', 1049: 'toggle', 1007: 'alpha', 901: 'move', 1616: 'stop', 1268: 'spawn', 1006: 'pulse', 1346: 'rotate', 1817: 'pickup', 1611: 'count', 1811: 'instantCount', 1913: 'zoom', 1914: 'static', 1916: 'camoffset', 2900: 'rotategp', 2015: 'camrot', 1917: 'reverse', 1932: 'playerControl', 1935: 'timewarp', 2062: 'cameraEdge', 2066: 'gravity', 2925: 'cameraMode', 3022: 'teleport', 3600: 'end', 3604: 'event' };
   // GD 2.2 shader triggers (reference level-shaders.js _parseShaderTrigger/_fireShaderTrigger).
   // Each id maps to one post-FX effect; params are parsed into rec.p below.
   var SHADER_FX = { 2904: 'layers', 2905: 'shockwave', 2907: 'shockline', 2909: 'glitch', 2910: 'chromatic', 2911: 'crt', 2912: 'pixelate', 2913: 'lens', 2914: 'radial', 2915: 'motion', 2916: 'bulge', 2917: 'pinch', 2919: 'grayscale', 2920: 'sepia', 2921: 'invert', 2922: 'hue', 2923: 'color', 2924: 'split' };
